@@ -367,6 +367,26 @@ type gentleReviewInput struct {
 	CommittedOnly              bool     `json:"committed_only"`
 }
 
+var (
+	allowedGentleReviewOps = map[string]bool{
+		"mode-status":          true,
+		"capabilities":         true,
+		"assess":               true,
+		"status":               true,
+		"start":                true,
+		"acknowledge-approved": true,
+		"recover":              true,
+		"abandon":              true,
+		"invalidate":           true,
+	}
+	allowedGentleCaptureOps = map[string]bool{
+		"capture-result":          true,
+		"capture-refuter":         true,
+		"capture-validation":      true,
+		"capture-correction-plan": true,
+	}
+)
+
 func (s *mcpServer) callGentleReview(raw json.RawMessage) mcpToolCallResult {
 	var in gentleReviewInput
 	if len(raw) > 0 {
@@ -378,8 +398,17 @@ func (s *mcpServer) callGentleReview(raw json.RawMessage) mcpToolCallResult {
 	if op == "" {
 		return mcpErrorResult("gentle_review requires operation")
 	}
+	if !allowedGentleReviewOps[op] {
+		return mcpErrorResult(fmt.Sprintf("gentle_review: unsupported operation %q (allowed: mode-status, capabilities, assess, status, start, acknowledge-approved, recover, abandon, invalidate)", op))
+	}
 
 	if op == "mode-status" {
+		if len(in.Args) > 0 || len(in.Lenses) > 0 || strings.TrimSpace(in.LensesReason) != "" ||
+			strings.TrimSpace(in.Consent) != "" || in.EscalateItem != 0 || strings.TrimSpace(in.EscalateReason) != "" ||
+			strings.TrimSpace(in.UntrackedScope) != "" || len(in.IntendedUntracked) > 0 ||
+			strings.TrimSpace(in.ExpectedUntrackedInventory) != "" || strings.TrimSpace(in.BaseRef) != "" || in.CommittedOnly {
+			return mcpErrorResult("gentle_review mode-status accepts only optional cwd; remove extra args or lifecycle fields")
+		}
 		args := []string{"status", "--json"}
 		if strings.TrimSpace(in.Cwd) != "" {
 			args = append(args, "--cwd", strings.TrimSpace(in.Cwd))
@@ -479,6 +508,9 @@ func (s *mcpServer) callGentleReviewCapture(raw json.RawMessage) mcpToolCallResu
 		}
 	}
 	op := normalizeCaptureOperation(in.Operation)
+	if !allowedGentleCaptureOps[op] {
+		return mcpErrorResult(fmt.Sprintf("gentle_review_capture: unsupported operation %q (allowed: capture-result, capture-refuter, capture-validation, capture-correction-plan)", op))
+	}
 	if len(in.Args) == 0 {
 		return mcpErrorResult("gentle_review_capture requires args")
 	}
@@ -516,6 +548,15 @@ func (s *mcpServer) callGentleReviewCaptureGroup(raw json.RawMessage) mcpToolCal
 	}
 	if len(in.Slots) == 0 {
 		return mcpErrorResult("gentle_review_capture_group requires at least one slot")
+	}
+	for i, slot := range in.Slots {
+		op := normalizeCaptureOperation(slot.Operation)
+		if !allowedGentleCaptureOps[op] {
+			return mcpErrorResult(fmt.Sprintf("gentle_review_capture_group: slot %d has unsupported operation %q (allowed: capture-result, capture-refuter, capture-validation, capture-correction-plan)", i, op))
+		}
+		if len(slot.Args) == 0 {
+			return mcpErrorResult(fmt.Sprintf("gentle_review_capture_group: slot %d requires args", i))
+		}
 	}
 	if in.DryRunForecast {
 		lenses := make([]string, 0, len(in.Slots))

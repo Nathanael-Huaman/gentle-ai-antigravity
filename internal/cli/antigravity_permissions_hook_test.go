@@ -115,3 +115,115 @@ func TestAntigravityPermissionsHookPreDeliveryGuard(t *testing.T) {
 		t.Fatalf("skip env decision = %+v, want allow", got)
 	}
 }
+
+func TestMatchPreDeliveryCommandEdgeCases(t *testing.T) {
+	t.Setenv("GENTLE_AI_SKIP_PRE_DELIVERY_GUARD", "")
+
+	shouldMatch := []struct {
+		name    string
+		cmd     string
+		cwd     string
+		wantCwd string
+	}{
+		{
+			name:    "relative git -C dot resolves against payload cwd",
+			cmd:     "git -C . push origin main",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+		{
+			name:    "relative git -C subdir resolves against payload cwd",
+			cmd:     "git -C subrepo push origin main",
+			cwd:     "/tmp/workspace",
+			wantCwd: "/tmp/workspace/subrepo",
+		},
+		{
+			name:    "compound dry-run followed by real push still matches",
+			cmd:     "git push --dry-run && git push origin main",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+		{
+			name:    "compound echo -n followed by real push still matches",
+			cmd:     "echo -n ready && git push origin main",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+		{
+			name:    "gh pr create with --dry-run in quoted title still matches",
+			cmd:     `gh pr create --title "fix --dry-run flag" --body "handles -n"`,
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+		{
+			name:    "git -c option before push",
+			cmd:     "git -c push.autoSetupRemote=true push origin main",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+		{
+			name:    "git --git-dir option before push",
+			cmd:     "git --git-dir=/tmp/other/.git push origin main",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/other",
+		},
+		{
+			name:    "env assignment prefix before git push",
+			cmd:     "GIT_TRACE=1 git push origin main",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+		{
+			name:    "env wrapper before git push",
+			cmd:     "env git push origin main",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+		{
+			name:    "absolute git path push",
+			cmd:     "/usr/bin/git push origin main",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+		{
+			name:    "env assignment prefix before gh pr create",
+			cmd:     "GH_HOST=github.com gh pr create --title t --body b",
+			cwd:     "/tmp/myrepo",
+			wantCwd: "/tmp/myrepo",
+		},
+	}
+
+	for _, tc := range shouldMatch {
+		t.Run("match/"+tc.name, func(t *testing.T) {
+			gotCwd, ok := matchPreDeliveryCommand(tc.cmd, tc.cwd)
+			if !ok {
+				t.Fatalf("expected %q to match pre-delivery guard", tc.cmd)
+			}
+			if gotCwd != tc.wantCwd {
+				t.Fatalf("cwd = %q, want %q", gotCwd, tc.wantCwd)
+			}
+		})
+	}
+
+	shouldNotMatch := []struct {
+		name string
+		cmd  string
+	}{
+		{
+			name: "quoted semicolon git push in commit message",
+			cmd:  `git commit -m "fix; git push now works"`,
+		},
+		{
+			name: "quoted semicolon git push in echo",
+			cmd:  `echo "foo; git push origin main"`,
+		},
+	}
+
+	for _, tc := range shouldNotMatch {
+		t.Run("nomatch/"+tc.name, func(t *testing.T) {
+			if gotCwd, ok := matchPreDeliveryCommand(tc.cmd, "/tmp/myrepo"); ok {
+				t.Fatalf("expected %q NOT to match pre-delivery guard (got cwd=%q)", tc.cmd, gotCwd)
+			}
+		})
+	}
+}

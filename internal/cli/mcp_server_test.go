@@ -171,3 +171,66 @@ func TestMCPServerCaptureGroupForecastAndConcurrentOrder(t *testing.T) {
 		t.Fatalf("expected error result with failure envelope, got %+v", errRes)
 	}
 }
+
+func TestMCPServerRejectsDisallowedOperationsAndModeStatusExtraArgs(t *testing.T) {
+	srv := newMCPServer("test")
+	srv.runReview = func(args []string, stdout io.Writer) error {
+		t.Errorf("unexpected RunReview invocation with args %v", args)
+		return nil
+	}
+	srv.runMode = func(args []string, stdout io.Writer) error {
+		t.Errorf("unexpected RunReviewMode invocation with args %v", args)
+		return nil
+	}
+
+	cases := []struct {
+		name string
+		tool string
+		args string
+	}{
+		{
+			name: "gentle_review rejects capture-result",
+			tool: "gentle_review",
+			args: `{"operation":"capture-result","args":["--help"]}`,
+		},
+		{
+			name: "gentle_review rejects unknown operation",
+			tool: "gentle_review",
+			args: `{"operation":"mode","args":["disable"]}`,
+		},
+		{
+			name: "gentle_review mode-status rejects explicit extra args",
+			tool: "gentle_review",
+			args: `{"operation":"mode-status","cwd":"/tmp/repo","args":["--bogus-flag"]}`,
+		},
+		{
+			name: "gentle_review mode-status rejects unsupported structured fields",
+			tool: "gentle_review",
+			args: `{"operation":"mode-status","cwd":"/tmp/repo","lenses":["risk"]}`,
+		},
+		{
+			name: "gentle_review_capture rejects non-capture operation",
+			tool: "gentle_review_capture",
+			args: `{"operation":"assess","args":["--json"]}`,
+		},
+		{
+			name: "gentle_review_capture_group rejects non-capture slot operation",
+			tool: "gentle_review_capture_group",
+			args: `{"slots":[{"operation":"assess","args":["--json"]}]}`,
+		},
+		{
+			name: "gentle_review_capture_group rejects empty slot args",
+			tool: "gentle_review_capture_group",
+			args: `{"slots":[{"operation":"capture-result","args":[]}]}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := srv.callTool(tc.tool, json.RawMessage(tc.args))
+			if !res.IsError {
+				t.Fatalf("expected isError=true for %s, got %+v", tc.name, res)
+			}
+		})
+	}
+}

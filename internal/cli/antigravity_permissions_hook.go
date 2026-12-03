@@ -41,11 +41,8 @@ var antigravityFileArgKeys = []string{
 }
 
 var (
-	destructiveRmPattern    = regexp.MustCompile(`(?:^|\s|;|&|\|)(?:sudo\s+)?rm\s+-[a-zA-Z]*(?:r[a-zA-Z]*f|f[a-zA-Z]*r)[a-zA-Z]*\s+(?:/\*?|~(?:/\*?)?)(?:\s|$|;|&&|\|)`)
-	cmdDotEnvPattern        = regexp.MustCompile(`(?:^|[\s"'` + "`" + `=:(/])\.env(?:\.[A-Za-z0-9_.-]+)?(?:$|[\s"'` + "`" + `),;|&>])`)
-	gitPushCmdPattern       = regexp.MustCompile(`(?:^|&&|\|\||;|\|)\s*git(?:\s+-C\s+(?:"([^"]+)"|'([^']+)'|(\S+)))?\s+push(?:\s|$)`)
-	ghPRCreateCmdPattern    = regexp.MustCompile(`(?:^|&&|\|\||;|\|)\s*gh\s+pr\s+create(?:\s|$)`)
-	preDeliverySkipFlagsPat = regexp.MustCompile(`(?:^|\s)(?:--dry-run|-n|--help|-h)(?:\s|$)`)
+	destructiveRmPattern = regexp.MustCompile(`(?:^|\s|;|&|\|)(?:sudo\s+)?rm\s+-[a-zA-Z]*(?:r[a-zA-Z]*f|f[a-zA-Z]*r)[a-zA-Z]*\s+(?:/\*?|~(?:/\*?)?)(?:\s|$|;|&&|\|)`)
+	cmdDotEnvPattern     = regexp.MustCompile(`(?:^|[\s"'` + "`" + `=:(/])\.env(?:\.[A-Za-z0-9_.-]+)?(?:$|[\s"'` + "`" + `),;|&>])`)
 )
 
 // antigravityPreDeliveryChecker is overridden in unit tests.
@@ -211,26 +208,329 @@ func matchSensitiveCommand(commandLine, homeDir string) string {
 	return ""
 }
 
+type shellToken struct {
+	Value  string
+	Quoted bool
+}
+
 func matchPreDeliveryCommand(commandLine, payloadCwd string) (string, bool) {
 	if os.Getenv("GENTLE_AI_SKIP_PRE_DELIVERY_GUARD") == "1" {
 		return "", false
 	}
 	trimmed := strings.TrimSpace(commandLine)
-	if trimmed == "" || preDeliverySkipFlagsPat.MatchString(trimmed) {
+	if trimmed == "" {
 		return "", false
 	}
-	if match := gitPushCmdPattern.FindStringSubmatch(trimmed); match != nil {
-		for _, group := range match[1:] {
-			if strings.TrimSpace(group) != "" {
-				return strings.TrimSpace(group), true
-			}
+	baseCwd := resolvePreDeliveryCwd(payloadCwd)
+	for _, seg := range splitShellSegments(trimmed) {
+		if targetCwd, ok := matchPreDeliverySegment(seg, baseCwd); ok {
+			return targetCwd, true
 		}
-		return resolvePreDeliveryCwd(payloadCwd), true
-	}
-	if ghPRCreateCmdPattern.MatchString(trimmed) {
-		return resolvePreDeliveryCwd(payloadCwd), true
 	}
 	return "", false
+}
+
+func splitShellSegments(input string) [][]shellToken {
+	var segments [][]shellToken
+	var curSeg []shellToken
+	var buf strings.Builder
+	inToken := false
+	tokenQuoted := false
+	var quote rune
+
+	flushToken := func() {
+		if inToken {
+			curSeg = append(curSeg, shellToken{Value: buf.String(), Quoted: tokenQuoted})
+			buf.Reset()
+			inToken = false
+			tokenQuoted = false
+		}
+	}
+	flushSeg := func() {
+		flushToken()
+		if len(curSeg) > 0 {
+			segments = append(segments, curSeg)
+			curSeg = nil
+		}
+	}
+
+	runes := []rune(input)
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if quote != 0 {
+			if quote == '\'' {
+				if r == '\'' {
+					quote = 0
+				} else {
+					buf.WriteRune(r)
+				}
+				continue
+			}
+			// double quotes
+			if r == '\\' && i+1 < len(runes) {
+				next := runes[i+1]
+				if next == '"' || next == '\\' || next == '$' || next == '`' {
+					buf.WriteRune(next)
+					i++
+					continue
+				}
+			}
+			if r == '"' {
+				quote = 0
+			} else {
+				buf.WriteRune(r)
+			}
+			continue
+		}
+
+		switch r {
+		case '\'', '"':
+			quote = r
+			inToken = true
+			tokenQuoted = true
+		case '\\':
+			if i+1 < len(runes) {
+				i++
+				buf.WriteRune(runes[i])
+				inToken = true
+			}
+		case ' ', '\t', '\r':
+			flushToken()
+		case ';', '\n':
+			flushSeg()
+		case '&':
+			if i+1 < len(runes) && runes[i+1] == '&' {
+				i++
+				flushSeg()
+			} else {
+				flushSeg()
+			}
+		case '|':
+			if i+1 < len(runes) && runes[i+1] == '|' {
+				i++
+				flushSeg()
+			} else {
+				flushSeg()
+			}
+		default:
+			buf.WriteRune(r)
+			inToken = true
+		}
+	}
+	flushSeg()
+	return segments
+}
+
+func matchPreDeliverySegment(seg []shellToken, baseCwd string) (string, bool) {
+	idx := 0
+	// Skip leading env assignments (VAR=val) and wrappers (`env`, `command`).
+	for idx < len(seg) {
+		tok := seg[idx]
+		if !tok.Quoted && isEnvAssignmentToken(tok.Value) {
+			idx++
+			continue
+		}
+		if !tok.Quoted && (tok.Value == "env" || filepath.Base(tok.Value) == "env") {
+			idx++
+			for idx < len(seg) {
+				t := seg[idx]
+				if t.Quoted {
+					break
+				}
+				if t.Value == "--" {
+					idx++
+					break
+				}
+				if t.Value == "-u" || t.Value == "-C" || t.Value == "-S" {
+					idx += 2
+					continue
+				}
+				if strings.HasPrefix(t.Value, "-") {
+					idx++
+					continue
+				}
+				if isEnvAssignmentToken(t.Value) {
+					idx++
+					continue
+				}
+				break
+			}
+			continue
+		}
+		if !tok.Quoted && tok.Value == "command" {
+			idx++
+			for idx < len(seg) && !seg[idx].Quoted && strings.HasPrefix(seg[idx].Value, "-") {
+				idx++
+			}
+			continue
+		}
+		break
+	}
+	if idx >= len(seg) {
+		return "", false
+	}
+
+	bin := filepath.Base(seg[idx].Value)
+	rest := seg[idx+1:]
+	switch bin {
+	case "git":
+		return matchGitPushTokens(rest, baseCwd)
+	case "gh":
+		return matchGhPRCreateTokens(rest, baseCwd)
+	default:
+		return "", false
+	}
+}
+
+func isEnvAssignmentToken(v string) bool {
+	eq := strings.IndexByte(v, '=')
+	if eq <= 0 {
+		return false
+	}
+	name := v[:eq]
+	for i, ch := range name {
+		if i == 0 && !((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_') {
+			return false
+		}
+		if !((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func resolvePathAgainst(baseCwd, raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return baseCwd
+	}
+	if filepath.IsAbs(trimmed) {
+		return filepath.Clean(trimmed)
+	}
+	if strings.TrimSpace(baseCwd) == "" {
+		return filepath.Clean(trimmed)
+	}
+	return filepath.Clean(filepath.Join(baseCwd, trimmed))
+}
+
+func matchGitPushTokens(tokens []shellToken, baseCwd string) (string, bool) {
+	effectiveCwd := baseCwd
+	var gitDirRoot string
+	var workTree string
+
+	i := 0
+	for i < len(tokens) {
+		v := tokens[i].Value
+		if v == "--" {
+			i++
+			break
+		}
+		if !strings.HasPrefix(v, "-") {
+			break
+		}
+		switch {
+		case v == "-C":
+			if i+1 < len(tokens) {
+				effectiveCwd = resolvePathAgainst(effectiveCwd, tokens[i+1].Value)
+				i += 2
+				continue
+			}
+		case strings.HasPrefix(v, "-C") && len(v) > 2:
+			effectiveCwd = resolvePathAgainst(effectiveCwd, v[2:])
+			i++
+			continue
+		case v == "--git-dir":
+			if i+1 < len(tokens) {
+				gitDirRoot = resolveGitDirToRepoRoot(effectiveCwd, tokens[i+1].Value)
+				i += 2
+				continue
+			}
+		case strings.HasPrefix(v, "--git-dir="):
+			gitDirRoot = resolveGitDirToRepoRoot(effectiveCwd, strings.TrimPrefix(v, "--git-dir="))
+			i++
+			continue
+		case v == "--work-tree":
+			if i+1 < len(tokens) {
+				workTree = resolvePathAgainst(effectiveCwd, tokens[i+1].Value)
+				i += 2
+				continue
+			}
+		case strings.HasPrefix(v, "--work-tree="):
+			workTree = resolvePathAgainst(effectiveCwd, strings.TrimPrefix(v, "--work-tree="))
+			i++
+			continue
+		case v == "-c" || v == "--config-env" || v == "--namespace" || v == "--super-prefix" || v == "--exec-path":
+			i += 2
+			continue
+		}
+		i++
+	}
+
+	if i >= len(tokens) || tokens[i].Value != "push" {
+		return "", false
+	}
+	pushArgs := tokens[i+1:]
+	if hasUnquotedSkipFlag(pushArgs, map[string]bool{
+		"-o": true, "--push-option": true, "--receive-pack": true, "--exec": true, "--repo": true,
+	}) {
+		return "", false
+	}
+	if workTree != "" {
+		return workTree, true
+	}
+	if gitDirRoot != "" {
+		return gitDirRoot, true
+	}
+	return effectiveCwd, true
+}
+
+func resolveGitDirToRepoRoot(baseCwd, rawGitDir string) string {
+	resolved := resolvePathAgainst(baseCwd, rawGitDir)
+	if filepath.Base(resolved) == ".git" {
+		return filepath.Dir(resolved)
+	}
+	return resolved
+}
+
+func matchGhPRCreateTokens(tokens []shellToken, baseCwd string) (string, bool) {
+	i := 0
+	for i < len(tokens) && strings.HasPrefix(tokens[i].Value, "-") {
+		i++
+	}
+	if i+1 >= len(tokens) || tokens[i].Value != "pr" || tokens[i+1].Value != "create" {
+		return "", false
+	}
+	prArgs := tokens[i+2:]
+	if hasUnquotedSkipFlag(prArgs, map[string]bool{
+		"-t": true, "--title": true, "-b": true, "--body": true, "-F": true, "--body-file": true,
+		"-B": true, "--base": true, "-H": true, "--head": true, "-R": true, "--repo": true,
+		"-l": true, "--label": true, "-a": true, "--assignee": true, "-r": true, "--reviewer": true,
+		"-m": true, "--milestone": true, "-p": true, "--project": true, "-T": true, "--template": true,
+	}) {
+		return "", false
+	}
+	return baseCwd, true
+}
+
+func hasUnquotedSkipFlag(args []shellToken, valueTakingFlags map[string]bool) bool {
+	for i := 0; i < len(args); i++ {
+		tok := args[i]
+		if tok.Quoted {
+			continue
+		}
+		if tok.Value == "--" {
+			return false
+		}
+		if valueTakingFlags[tok.Value] {
+			i++
+			continue
+		}
+		switch tok.Value {
+		case "--dry-run", "-n", "--help", "-h":
+			return true
+		}
+	}
+	return false
 }
 
 func resolvePreDeliveryCwd(payloadCwd string) string {
