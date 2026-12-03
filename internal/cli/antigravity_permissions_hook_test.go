@@ -29,7 +29,11 @@ func TestAntigravityPermissionsHook(t *testing.T) {
 		{"deny cat .env", "run_command", map[string]any{"CommandLine": "cat .env"}, "deny"},
 		{"deny cat ssh", "run_command", map[string]any{"CommandLine": "cat ~/.ssh/id_ed25519"}, "deny"},
 		{"deny rm -rf /", "run_command", map[string]any{"CommandLine": "sudo rm -rf /"}, "deny"},
+		{"deny rm -rf /*", "run_command", map[string]any{"CommandLine": "rm -rf /*"}, "deny"},
 		{"deny rm -rf ~", "run_command", map[string]any{"CommandLine": "rm -rf ~"}, "deny"},
+		{"deny rm -rf ~/*", "run_command", map[string]any{"CommandLine": "rm -rf ~/*"}, "deny"},
+		{"deny gh hosts.yml", "run_command", map[string]any{"CommandLine": "cat ~/.config/gh/hosts.yml"}, "deny"},
+		{"deny ~/.credentials", "run_command", map[string]any{"CommandLine": "cat ~/.credentials/token"}, "deny"},
 		{"allow go test", "run_command", map[string]any{"CommandLine": "go test ./..."}, "allow"},
 	}
 

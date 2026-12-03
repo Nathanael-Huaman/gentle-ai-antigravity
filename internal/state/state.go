@@ -317,6 +317,7 @@ func MergeAgents(existing InstallState, newAgents []string) InstallState {
 		ClaudePhaseAssignments:      existing.ClaudePhaseAssignments,
 		KiroModelAssignments:        existing.KiroModelAssignments,
 		AntigravityModelAssignments: existing.AntigravityModelAssignments,
+		AntigravityReviewModel:      existing.AntigravityReviewModel,
 		CodexModelAssignments:       existing.CodexModelAssignments,
 		CodexOrchestratorAssignment: existing.CodexOrchestratorAssignment,
 		CodexServiceTier:            existing.CodexServiceTier,

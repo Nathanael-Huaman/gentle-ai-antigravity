@@ -35,7 +35,7 @@ var antigravityFileArgKeys = []string{
 }
 
 var (
-	destructiveRmPattern = regexp.MustCompile(`(?:^|\s|;|&|\|)(?:sudo\s+)?rm\s+-[a-zA-Z]*(?:r[a-zA-Z]*f|f[a-zA-Z]*r)[a-zA-Z]*\s+(?:/(?:\s|$|;|&&|\|)|~(?:/|\s|$|;|&&|\|))`)
+	destructiveRmPattern = regexp.MustCompile(`(?:^|\s|;|&|\|)(?:sudo\s+)?rm\s+-[a-zA-Z]*(?:r[a-zA-Z]*f|f[a-zA-Z]*r)[a-zA-Z]*\s+(?:/\*?|~(?:/\*?)?)(?:\s|$|;|&&|\|)`)
 	cmdDotEnvPattern     = regexp.MustCompile(`(?:^|[\s"'` + "`" + `=:(/])\.env(?:\.[A-Za-z0-9_.-]+)?(?:$|[\s"'` + "`" + `),;|&>])`)
 )
 
@@ -48,7 +48,7 @@ func RunHook(args []string, stdout io.Writer) error {
 	case "antigravity-permissions":
 		return runAntigravityPermissionsHook(os.Stdin, stdout)
 	default:
-		return fmt.Errorf("unknown hook subcommand %q", args[0])
+		return fmt.Errorf("unknown hook subcommand %q; run `gentle-ai hook antigravity-permissions`", args[0])
 	}
 }
 
@@ -163,19 +163,32 @@ func matchSensitiveCommand(commandLine, homeDir string) string {
 		return "Shell command referencing `.env` or `.env.*` is denied by Gentle AI security policy."
 	}
 	sshPrefixes := []string{"~/.ssh", "$HOME/.ssh", "${HOME}/.ssh"}
-	awsPrefixes := []string{"~/.aws/credentials", "$HOME/.aws/credentials", "${HOME}/.aws/credentials"}
+	sensitiveCmdPaths := []struct {
+		rel    string
+		reason string
+	}{
+		{".aws/credentials", "Shell command referencing `~/.aws/credentials` is denied by Gentle AI security policy."},
+		{".credentials", "Shell command referencing `~/.credentials/**` is denied by Gentle AI security policy."},
+		{"Library/Keychains", "Shell command referencing `~/Library/Keychains/**` is denied by Gentle AI security policy."},
+		{".config/gh/hosts.yml", "Shell command referencing `~/.config/gh/hosts.yml` is denied by Gentle AI security policy."},
+	}
 	if homeDir != "" {
 		sshPrefixes = append(sshPrefixes, filepath.ToSlash(filepath.Join(homeDir, ".ssh")))
-		awsPrefixes = append(awsPrefixes, filepath.ToSlash(filepath.Join(homeDir, ".aws", "credentials")))
 	}
 	for _, prefix := range sshPrefixes {
 		if strings.Contains(commandLine, prefix+"/") || strings.HasSuffix(commandLine, prefix) || strings.Contains(commandLine, prefix+" ") {
 			return "Shell command referencing `~/.ssh/**` is denied by Gentle AI security policy."
 		}
 	}
-	for _, prefix := range awsPrefixes {
-		if strings.Contains(commandLine, prefix) {
-			return "Shell command referencing `~/.aws/credentials` is denied by Gentle AI security policy."
+	for _, spec := range sensitiveCmdPaths {
+		prefixes := []string{"~/" + spec.rel, "$HOME/" + spec.rel, "${HOME}/" + spec.rel}
+		if homeDir != "" {
+			prefixes = append(prefixes, filepath.ToSlash(filepath.Join(homeDir, filepath.FromSlash(spec.rel))))
+		}
+		for _, prefix := range prefixes {
+			if strings.Contains(commandLine, prefix) {
+				return spec.reason
+			}
 		}
 	}
 	return ""

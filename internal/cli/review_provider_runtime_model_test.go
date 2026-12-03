@@ -116,3 +116,33 @@ func TestClaudeReviewAdapterMissingAndInvalidAssignmentsUseNativeDefault(t *test
 		t.Fatalf("invalid persisted state selected %+v", got)
 	}
 }
+
+func TestAntigravityReviewAdapterUsesSavedCLIModelSlugOnlyWhenValid(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	if err := state.Write(home, state.InstallState{AntigravityReviewModel: "gemini-4-hydrogen-medium"}); err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := reviewProviderAdapter(reviewProviderRoleLens, model.AgentAntigravity, "review-risk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agyAdapter := adapter.(*reviewerprovider.AntigravityAdapter)
+	if agyAdapter.Model != "gemini-4-hydrogen-medium" {
+		t.Fatalf("AntigravityAdapter.Model = %q, want %q", agyAdapter.Model, "gemini-4-hydrogen-medium")
+	}
+
+	if err := state.Write(home, state.InstallState{AntigravityReviewModel: "pro"}); err != nil {
+		t.Fatal(err)
+	}
+	adapter, err = reviewProviderAdapter(reviewProviderRoleLens, model.AgentAntigravity, "review-risk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agyAdapter = adapter.(*reviewerprovider.AntigravityAdapter)
+	if agyAdapter.Model != "" {
+		t.Fatalf("tier name persisted in AntigravityReviewModel should fall back to empty slug, got %q", agyAdapter.Model)
+	}
+}

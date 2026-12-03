@@ -47,7 +47,8 @@ func antigravitySkillRegistryHookCommand(platform string) string {
 	return `sh -c 'gentle-ai skill-registry refresh --quiet --no-gitignore --cwd "$PWD" >/dev/null 2>&1 || true; printf "{}\n"'`
 }
 
-func antigravityHooksJSON(platform string) ([]byte, error) {
+func antigravityHooksJSON(platform string, agent model.AgentID) ([]byte, error) {
+	stopHookCmd := fmt.Sprintf("gentle-ai review stop-hook --agent %s", agent)
 	payload := map[string]any{
 		"gentle-ai-skill-registry": map[string]any{
 			"SessionStart": []map[string]any{
@@ -62,14 +63,14 @@ func antigravityHooksJSON(platform string) ([]byte, error) {
 			"SessionStart": []map[string]any{
 				{
 					"type":    "command",
-					"command": "gentle-ai review stop-hook --agent antigravity",
+					"command": stopHookCmd,
 					"timeout": 30,
 				},
 			},
 			"Stop": []map[string]any{
 				{
 					"type":    "command",
-					"command": "gentle-ai review stop-hook --agent antigravity",
+					"command": stopHookCmd,
 					"timeout": 60,
 				},
 			},
@@ -115,7 +116,7 @@ func installAntigravityHooks(homeDir string, adapter agents.Adapter, platform st
 		_ = lease.Release()
 	}()
 
-	hooksBytes, err := antigravityHooksJSON(platform)
+	hooksBytes, err := antigravityHooksJSON(platform, adapter.Agent())
 	if err != nil {
 		return Result{}, fmt.Errorf("encode Antigravity hooks.json: %w", err)
 	}
@@ -188,7 +189,7 @@ func isManagedAntigravityHooksAsset(name string, content []byte) bool {
 		return bytes.Equal(content, []byte(antigravityHooksPluginJSON))
 	case "hooks.json":
 		for _, plat := range []string{"darwin", "linux", "windows"} {
-			if candidate, err := antigravityHooksJSON(plat); err == nil && bytes.Equal(content, candidate) {
+			if candidate, err := antigravityHooksJSON(plat, model.AgentAntigravity); err == nil && bytes.Equal(content, candidate) {
 				return true
 			}
 		}

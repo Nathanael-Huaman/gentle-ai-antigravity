@@ -1384,6 +1384,18 @@ func TestMergeAgents_PreservesLastSyncedAt(t *testing.T) {
 	}
 }
 
+func TestMergeAgents_PreservesAntigravityReviewModel(t *testing.T) {
+	existing := InstallState{
+		InstalledAgents:       []string{"antigravity"},
+		AntigravityReviewModel: "gemini-4-hydrogen-medium",
+	}
+	merged := MergeAgents(existing, []string{"opencode"})
+	if merged.AntigravityReviewModel != "gemini-4-hydrogen-medium" {
+		t.Errorf("MergeAgents did not preserve AntigravityReviewModel: got %q, want %q",
+			merged.AntigravityReviewModel, "gemini-4-hydrogen-medium")
+	}
+}
+
 func contains(s, substr string) bool {
 	return len(s) >= len(substr) && findSub(s, substr)
 }

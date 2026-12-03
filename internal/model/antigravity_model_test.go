@@ -59,3 +59,30 @@ func TestAntigravityModelTiersStringRoundTrip(t *testing.T) {
 		t.Fatal("empty assignments must stay nil")
 	}
 }
+
+func TestValidAntigravityReviewModel(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  bool
+	}{
+		{"valid gemini slug", "gemini-4-hydrogen-medium", true},
+		{"valid claude slug", "claude-sonnet-5-5-high", true},
+		{"empty", "", false},
+		{"whitespace only", "   ", false},
+		{"tier inherit", "inherit", false},
+		{"tier flash", "flash", false},
+		{"tier flash_lite", "flash_lite", false},
+		{"tier pro", "pro", false},
+		{"flag injection", "--unsafe", false},
+		{"contains spaces", "bad model", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ValidAntigravityReviewModel(tc.input); got != tc.want {
+				t.Fatalf("ValidAntigravityReviewModel(%q) = %v, want %v", tc.input, got, tc.want)
+			}
+		})
+	}
+}

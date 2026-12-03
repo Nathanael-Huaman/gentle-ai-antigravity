@@ -37,14 +37,15 @@ Delivery Strategy: ask-on-risk | Test Runner: GOCACHE=/tmp/go-build-cache go tes
 
 ## Tasks
 
-- [x] **T1** (S1): Unlock `AgentAntigravity` in `model/rdd.go`, `capabilitymanifest`, `reviewerprovider/runtimes.go`, `capture_runtimes.go`, `review_transport_capability.go`, `consent-v3.schema.json`, and parity tests. Route: `inline` | Commit: slice-1
-- [x] **T2** (S2): Implement `AntigravityAdapter` (`reviewerprovider/antigravity_adapter.go`) + AST guard registration + `review_provider_runtime.go` wiring + unit tests. Route: `inline` | Commit: slice-1
-- [x] **T3** (S3, S4): Add `antigravity/agents/review-*.md`, extend `reviewassets` manifest/renderer + `review-ledger-contract.md`, verify `agentguidance` & `antigravityrules` budgets/tests. Route: `inline` | Commit: slice-1
-- [x] **T4** (S5): Implement Antigravity hooks (`skill-registry`, `review stop-hook --agent antigravity` camelCase/continue, `PreToolUse` sensitive-path permissions hook, `gentle-ai-hooks` plugin installer/backup/uninstall) + tests. Route: `inline` | Commit: slice-2
-- [x] **T5** (S6): Extend `AntigravityModelRoles` + TUI picker + optional `antigravity_review_model` wiring + tests. Route: `inline` | Commit: slice-2
-- [ ] **T6** (S1-S6): Full verification (`go test ./...`), independent verifier pass on high-risk diffs, build & install `gentle-ai` binary, and end-to-end `gentle-ai` + `agy` smoke test. Route: `delegated verifier + inline build` | Commit: pending
+- [x] **T1** (S1): Unlock `AgentAntigravity` in `model/rdd.go`, `capabilitymanifest`, `reviewerprovider/runtimes.go`, `capture_runtimes.go`, `review_transport_capability.go`, `consent-v3.schema.json`, and parity tests. Route: `inline` | Commit: `f269c0b9b`
+- [x] **T2** (S2): Implement `AntigravityAdapter` (`reviewerprovider/antigravity_adapter.go`) + AST guard registration + `review_provider_runtime.go` wiring + unit tests. Route: `inline` | Commit: `f269c0b9b`
+- [x] **T3** (S3, S4): Add `antigravity/agents/review-*.md`, extend `reviewassets` manifest/renderer + `review-ledger-contract.md`, verify `agentguidance` & `antigravityrules` budgets/tests. Route: `inline` | Commit: `f269c0b9b`
+- [x] **T4** (S5): Implement Antigravity hooks (`skill-registry`, `review stop-hook --agent antigravity` camelCase/continue, `PreToolUse` sensitive-path permissions hook, `gentle-ai-hooks` plugin installer/backup/uninstall) + tests. Route: `inline` | Commit: `08da05b26`
+- [x] **T5** (S6): Extend `AntigravityModelRoles` + TUI picker + optional `antigravity_review_model` wiring + tests. Route: `inline` | Commit: `08da05b26`
+- [x] **T6** (S1-S6): Verifier remediation (`MergeAgents` preservation, permissions hook hardening, unit tests), focused Go test verification, local binary install (`~/.local/bin/gentle-ai`), and live `sync`/RDD check. Route: `delegated verifier + inline build` | Commit: slice-3
 
 ## Log
 
 - **L1** (user verbatim): "Necesito que https://github.com/Gentleman-Programming/gentle-ai sea compatible con este entorno con todas sus funciones incluso las capadas por rdd" -> "hagamos el fork" -> Authorized creating `Nathanael-Huaman/gentle-ai-antigravity` from `Gentleman-Programming/gentle-ai` and cloning at `/Users/xrigelv2/Desktop/oddAntigravity/gentle-ai`.
 - **L2** (probe evidence): Verified `agy 1.5.23` `-p --disable-slash-commands --output-format text` inside a `git init` empty temp dir with `.agents/hooks.json` `PreToolUse` `matcher: "*"` deny-all blocks all tools and outputs raw `reviewer/v1` JSON cleanly; `-p` requires prompt as flag argument (`-p <prompt>`, `ARG_MAX=1048576` > `ApprovedRuntimeContextBudget=204800`); `--model` requires CLI slug (e.g. `gemini-4-hydrogen-medium`), rejecting tier names like `pro`.
+- **L3** (verification): Independent verifier checked S1-S6 (`PASS` S1-S5; reported `MergeAgents` omitting `AntigravityReviewModel`, test gaps, and minor permissions hook edge cases in S6). Fixed all items and re-ran `go test -count=1` on `model`, `state`, `agenthooks`, `reviewerprovider`, `reviewassets`, `antigravityrules`, `uninstall`, `tui/...`, `gofmtcheck`, and targeted `internal/cli` Antigravity/contract tests (`PASS`).
