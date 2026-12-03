@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/doctor"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
@@ -973,19 +974,18 @@ func checkInstalledAssetVersion(homeDir string) CheckResult {
 }
 
 func checkAntigravityPlugins(homeDir string) CheckResult {
-	pluginDir := filepath.Join(homeDir, ".gemini", "config", "plugins", "gentle-ai-hooks")
-	required := []string{"plugin.json", filepath.Join("hooks", "hooks.json"), "mcp_config.json"}
+	required := agenthooks.AntigravityHooksPluginAssetPaths(homeDir)
 	var missing []string
 	var invalid []string
-	for _, rel := range required {
-		full := filepath.Join(pluginDir, rel)
+	for _, full := range required {
+		base := filepath.Base(full)
 		data, err := os.ReadFile(full)
 		if err != nil {
-			missing = append(missing, rel)
+			missing = append(missing, base)
 			continue
 		}
 		if !json.Valid(data) {
-			invalid = append(invalid, rel)
+			invalid = append(invalid, base)
 		}
 	}
 	if len(missing) > 0 || len(invalid) > 0 {
@@ -1005,7 +1005,7 @@ func checkAntigravityPlugins(homeDir string) CheckResult {
 	return CheckResult{
 		Name:   "antigravity:plugins",
 		Status: CheckStatusPass,
-		Detail: "gentle-ai-hooks plugin valid (plugin.json, hooks/hooks.json, mcp_config.json)",
+		Detail: "gentle-ai-hooks plugin valid (plugin.json, hooks.json, mcp_config.json)",
 	}
 }
 

@@ -28,15 +28,15 @@ func TestCheckAntigravityPlugins(t *testing.T) {
 		t.Fatalf("missing plugin status = %v, want warn", res.Status)
 	}
 
-	// Create valid plugin.json, hooks/hooks.json, and mcp_config.json -> Pass.
+	// Create valid plugin.json, hooks.json, and mcp_config.json -> Pass.
 	pluginDir := filepath.Join(home, ".gemini", "config", "plugins", "gentle-ai-hooks")
-	if err := os.MkdirAll(filepath.Join(pluginDir, "hooks"), 0o755); err != nil {
+	if err := os.MkdirAll(pluginDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for rel, content := range map[string]string{
-		"plugin.json":      `{"name":"gentle-ai-hooks"}`,
-		"hooks/hooks.json": `{"hooks":{}}`,
-		"mcp_config.json":  `{"mcpServers":{"gentle-ai-review":{"command":"gentle-ai","args":["mcp-server"]}}}`,
+		"plugin.json":     `{"name":"gentle-ai-hooks"}`,
+		"hooks.json":      `{"hooks":{}}`,
+		"mcp_config.json": `{"mcpServers":{"gentle-ai-review":{"command":"gentle-ai","args":["mcp-server"]}}}`,
 	} {
 		if err := os.WriteFile(filepath.Join(pluginDir, rel), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
