@@ -153,3 +153,47 @@ func TestHandlerEndpointsAndPathTraversal(t *testing.T) {
 		t.Fatalf("GET comments decoded=%+v err=%v", got, err)
 	}
 }
+
+func TestNewHandlerRejectsSymlinkEscape(t *testing.T) {
+	repo := t.TempDir()
+	if _, err := Init(repo, "demo", "Demo"); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	secretPath := filepath.Join(repo, "secret.txt")
+	if err := os.WriteFile(secretPath, []byte("TOP-SECRET"), 0o644); err != nil {
+		t.Fatalf("write secret: %v", err)
+	}
+	if err := os.Symlink(secretPath, filepath.Join(PrototypeDir(repo, "demo"), "leak.txt")); err != nil {
+		t.Fatalf("symlink file: %v", err)
+	}
+	if err := os.Symlink(repo, filepath.Join(PrototypeDir(repo, "demo"), "linkdir")); err != nil {
+		t.Fatalf("symlink dir: %v", err)
+	}
+
+	h := NewHandler(repo)
+	for _, urlPath := range []string{"/p/demo/leak.txt", "/p/demo/linkdir/secret.txt"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, urlPath, nil))
+		if rec.Code == http.StatusOK || strings.Contains(rec.Body.String(), "TOP-SECRET") {
+			t.Fatalf("GET %s escaped prototype directory via symlink: status=%d body=%q", urlPath, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestNewHandlerRejectsTrailingJSONTokensOnCommentPost(t *testing.T) {
+	repo := t.TempDir()
+	if _, err := Init(repo, "demo", "Demo"); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	h := NewHandler(repo)
+	for _, payload := range []string{
+		`{"body":"ok"}{"extra":1}`,
+		`{"body":"ok"} trailing-garbage`,
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/comments/demo", strings.NewReader(payload)))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("POST /api/comments/demo %q returned %d, want 400", payload, rec.Code)
+		}
+	}
+}

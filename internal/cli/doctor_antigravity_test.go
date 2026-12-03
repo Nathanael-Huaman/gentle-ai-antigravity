@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -81,5 +83,31 @@ func TestCheckAntigravityAgents(t *testing.T) {
 	res = checkAntigravityAgents(home)
 	if res.Status != CheckStatusPass {
 		t.Fatalf("complete agents status = %v (%s), want pass", res.Status, res.Detail)
+	}
+}
+
+func TestRunDoctorDeduplicatesAgentChecks(t *testing.T) {
+	home := t.TempDir()
+	stateDir := filepath.Join(home, ".gentle-ai")
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+		t.Fatalf("mkdir state dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(stateDir, "state.json"), []byte(`{"installed_agents":["pi","pi","antigravity","antigravity"]}`), 0o644); err != nil {
+		t.Fatalf("write state.json: %v", err)
+	}
+
+	origHome := osUserHomeDirDoctor
+	osUserHomeDirDoctor = func() (string, error) { return home, nil }
+	t.Cleanup(func() { osUserHomeDirDoctor = origHome })
+
+	var out bytes.Buffer
+	if err := RunDoctor(context.Background(), &out); err != nil {
+		t.Fatalf("RunDoctor: %v", err)
+	}
+	report := out.String()
+	for _, id := range []string{"pi:mcp", "antigravity:plugins", "antigravity:agents"} {
+		if got := strings.Count(report, id); got != 1 {
+			t.Fatalf("expected %q once in doctor report, got %d:\n%s", id, got, report)
+		}
 	}
 }

@@ -304,6 +304,10 @@ func NewHandler(repoDir string) http.Handler {
 				http.Error(w, fmt.Sprintf("invalid JSON: %v", err), http.StatusBadRequest)
 				return
 			}
+			if err := dec.Decode(&struct{}{}); err != io.EOF {
+				http.Error(w, "invalid JSON: trailing data after object", http.StatusBadRequest)
+				return
+			}
 			c, err := AddComment(repoDir, slug, req.Author, req.Selector, req.Body)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -345,7 +349,21 @@ func NewHandler(repoDir string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		http.ServeFile(w, r, target)
+		realRoot, err := filepath.EvalSymlinks(protoRoot)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		realTarget, err := filepath.EvalSymlinks(target)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if realTarget != realRoot && !strings.HasPrefix(realTarget, realRoot+string(filepath.Separator)) {
+			http.Error(w, "invalid path", http.StatusForbidden)
+			return
+		}
+		http.ServeFile(w, r, realTarget)
 	})
 
 	return mux

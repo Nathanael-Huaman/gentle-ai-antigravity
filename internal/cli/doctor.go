@@ -132,11 +132,14 @@ func RunDoctor(ctx context.Context, w io.Writer) error {
 			return checkOpenCodeProfile(homeDir, pathDirs)
 		}})
 	}
+	var piAdded, antigravityAdded bool
 	for _, agent := range installedAgents {
-		if agent == string(model.AgentPi) {
+		if agent == string(model.AgentPi) && !piAdded {
+			piAdded = true
 			checks = append(checks, doctor.Check{ID: "pi:mcp", Run: func(context.Context) doctor.Result { return checkPiMCP(homeDir) }})
 		}
-		if agent == string(model.AgentAntigravity) {
+		if agent == string(model.AgentAntigravity) && !antigravityAdded {
+			antigravityAdded = true
 			checks = append(checks,
 				doctor.Check{ID: "antigravity:plugins", Run: func(context.Context) doctor.Result { return checkAntigravityPlugins(homeDir) }},
 				doctor.Check{ID: "antigravity:agents", Run: func(context.Context) doctor.Result { return checkAntigravityAgents(homeDir) }},
