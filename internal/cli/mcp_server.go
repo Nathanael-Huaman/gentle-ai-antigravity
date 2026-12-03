@@ -87,9 +87,12 @@ func newMCPServer(version string) *mcpServer {
 // native RDD review facade (`gentle_review`, `gentle_review_capture`,
 // `gentle_review_capture_group`).
 func RunMCPServer(args []string, version string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
 		_, err := fmt.Fprintln(stdout, "Usage: gentle-ai mcp-server\n\nStarts a stdio JSON-RPC 2.0 MCP server exposing gentle_review, gentle_review_capture, and gentle_review_capture_group.")
 		return err
+	}
+	if len(args) > 0 {
+		return fmt.Errorf("unexpected arguments %v for `gentle-ai mcp-server`; run `gentle-ai mcp-server --help` for usage", args)
 	}
 	return newMCPServer(version).serve(stdin, stdout)
 }

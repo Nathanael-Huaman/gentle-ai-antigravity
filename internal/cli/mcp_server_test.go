@@ -234,3 +234,26 @@ func TestMCPServerRejectsDisallowedOperationsAndModeStatusExtraArgs(t *testing.T
 		})
 	}
 }
+
+func TestRunMCPServerRejectsUnexpectedArgs(t *testing.T) {
+	for _, args := range [][]string{
+		{"--unknown"},
+		{"--port", "8080"},
+		{"extra"},
+		{"--help", "extra"},
+	} {
+		var out bytes.Buffer
+		err := RunMCPServer(args, "test", strings.NewReader(""), &out)
+		if err == nil {
+			t.Fatalf("RunMCPServer(%v) = nil, want error", args)
+		}
+	}
+
+	var helpOut bytes.Buffer
+	if err := RunMCPServer([]string{"--help"}, "test", strings.NewReader(""), &helpOut); err != nil {
+		t.Fatalf("RunMCPServer(--help) error = %v", err)
+	}
+	if !strings.Contains(helpOut.String(), "Usage: gentle-ai mcp-server") {
+		t.Fatalf("unexpected help output: %q", helpOut.String())
+	}
+}
