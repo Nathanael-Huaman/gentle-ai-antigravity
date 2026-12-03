@@ -284,3 +284,19 @@ func TestRenderDescribesDemotedRulesByFirstHeading(t *testing.T) {
 		t.Fatalf("demoted rules = %v, want only the lowest-priority section", demoted)
 	}
 }
+
+func TestRenderDescribesRealDemotedRulesWithMajorTopics(t *testing.T) {
+	rules := antigravityrules.Render(renderRealGuidance(t, t.TempDir()))
+	descriptions := map[string]string{}
+	for _, rule := range rules {
+		if _, alwaysOn := ruleBody(t, rule); !alwaysOn {
+			descriptions[rule.Name] = demotedPattern.FindStringSubmatch(rule.Content)[1]
+		}
+	}
+	if got := descriptions["gentle-ai-03-orchestrator-part2.md"]; !strings.Contains(got, "Allowed edit surfaces (MANDATORY)") || !strings.Contains(got, "Native Compact Review Orchestration") {
+		t.Errorf("orchestrator-part2 description = %q, want both Allowed edit surfaces and Native Compact Review Orchestration", got)
+	}
+	if got := descriptions["gentle-ai-04-agent-routing-part2.md"]; !strings.Contains(got, "Receipt-driven development is user-owned") || !strings.Contains(got, "Remote operation authorization") {
+		t.Errorf("agent-routing-part2 description = %q, want both RDD and Remote operation authorization topics", got)
+	}
+}

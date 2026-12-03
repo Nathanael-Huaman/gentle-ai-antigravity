@@ -85,6 +85,7 @@ These are parent-orchestrator routing boundaries. Each trigger holds only when i
 - A failed check is diagnosed, fixed and rerun within its limits. An applicable quick check runs once. Long or very-long work gets one cost/side-effect forecast before launch. Continuity and missing proof follow the ODD Close (step 7).
 - Functional proof and adversarial review both project as **Checking**. One immutable candidate permits at most one scoped correction; there is no loop-until-clean behavior.
 - Commit, push, PR, direct-main, emergency, and release gates are informational and unmanaged; ordinary repository policy decides delivery and they never reopen review for unchanged content.
+- If `gentle-ai review` fails with `operation not permitted` on `~/.gentle-ai` inside sandbox, retry with `BypassSandbox: true` instead of treating it as unavailable; read `_shared/*.md` directly with `read_file`.
 
 {{GENTLE_AI_ODD_SECTION:Orchestrator Routing and Delivery}}
 
@@ -144,4 +145,4 @@ Search engram (`mem_search`) for relevant prior context before starting when ava
 
 ## State and Conventions
 
-Convention files under `~/.gemini/config/skills/_shared/` (global), `.agents/skills/_shared/` (workspace), or legacy `.agent/skills/_shared/` (workspace fallback): `engram-convention.md`, `persistence-contract.md`.
+Convention files under `~/.gemini/config/skills/_shared/` (global), `.agents/skills/_shared/` (workspace), or legacy `.agent/skills/_shared/` (workspace fallback): `engram-convention.md`, `persistence-contract.md`, `review-ledger-contract.md`, `verify-method.md`.

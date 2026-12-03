@@ -149,31 +149,102 @@ func Render(staging string) []Rule {
 
 // describe tells the model what a demoted part covers and when to read it,
 // bounded by maxDescriptionBytes and free of characters that would break the
-// double-quoted YAML value.
+// double-quoted YAML value. It always includes the first heading and appends
+// major headings (#, ##, ###) in priority order while they fit cleanly.
 func describe(id string, part, parts int, body string) string {
-	topic := id
-	for _, block := range headingBlocks(body) {
-		if line, _, _ := strings.Cut(block, "\n"); isHeading(line) {
-			topic = strings.TrimSpace(strings.TrimLeft(line, "#"))
+	prefix := "Gentle AI " + strings.TrimSuffix(id, "-guidance") + " guidance"
+	if parts > 1 {
+		prefix += fmt.Sprintf(" (part %d of %d)", part+1, parts)
+	}
+	prefix += "; read this file before work that involves: "
+
+	topics := collectDescriptionTopics(id, body)
+	budget := maxDescriptionBytes - len(prefix)
+	var chosen []string
+	used := 0
+	for i, topic := range topics {
+		clean := sanitizeDescriptionText(topic)
+		if clean == "" {
+			continue
+		}
+		sep := 0
+		if len(chosen) > 0 {
+			sep = 2
+		}
+		if len(chosen) > 0 && used+sep+len(clean) > budget {
+			continue
+		}
+		if i == 0 && len(clean) > budget {
+			chosen = append(chosen, trimUTF8ToBytes(clean, max(0, budget)))
 			break
 		}
+		chosen = append(chosen, clean)
+		used += sep + len(clean)
 	}
-	description := "Gentle AI " + strings.TrimSuffix(id, "-guidance") + " guidance"
-	if parts > 1 {
-		description += fmt.Sprintf(" (part %d of %d)", part+1, parts)
+
+	description := prefix + strings.Join(chosen, ", ")
+	if description == prefix {
+		description += sanitizeDescriptionText(id)
 	}
-	description += "; read this file before work that involves: " + topic
-	description = strings.Map(func(r rune) rune {
+	return trimUTF8ToBytes(description, maxDescriptionBytes)
+}
+
+func collectDescriptionTopics(fallback, body string) []string {
+	type heading struct {
+		level int
+		text  string
+	}
+	var all []heading
+	inFence := false
+	for _, line := range strings.SplitAfter(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inFence = !inFence
+		}
+		if inFence || !isHeading(line) {
+			continue
+		}
+		level := 0
+		for level < len(line) && line[level] == '#' {
+			level++
+		}
+		text := strings.TrimSpace(line[level:])
+		if text != "" {
+			all = append(all, heading{level: level, text: text})
+		}
+	}
+	if len(all) == 0 {
+		return []string{fallback}
+	}
+
+	seen := map[string]bool{all[0].text: true}
+	topics := []string{all[0].text}
+	for targetLevel := 1; targetLevel <= 3; targetLevel++ {
+		for _, h := range all[1:] {
+			if h.level == targetLevel && !seen[h.text] {
+				seen[h.text] = true
+				topics = append(topics, h.text)
+			}
+		}
+	}
+	return topics
+}
+
+func sanitizeDescriptionText(s string) string {
+	return strings.Map(func(r rune) rune {
 		if r == '"' || r == '\\' || unicode.IsControl(r) {
 			return -1
 		}
 		return r
-	}, description)
-	for len(description) > maxDescriptionBytes {
-		_, size := utf8.DecodeLastRuneInString(description)
-		description = description[:len(description)-size]
+	}, s)
+}
+
+func trimUTF8ToBytes(s string, maxBytes int) string {
+	for len(s) > maxBytes {
+		_, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
 	}
-	return description
+	return s
 }
 
 // splitBody packs heading-delimited blocks into chunks of at most limit bytes.
