@@ -75,6 +75,40 @@ func TestAntigravityVariantDir(t *testing.T) {
 
 // --- Detect ---
 
+func TestDetectFindsAgyBinaryPath(t *testing.T) {
+	home := t.TempDir()
+	cliDir := filepath.Join(home, ".gemini", "antigravity-cli")
+
+	a := &Adapter{
+		statPath: makeStatFn(cliDir),
+		lookPath: func(bin string) (string, error) {
+			if bin == "agy" {
+				return "/opt/homebrew/bin/agy", nil
+			}
+			return "", errors.New("not found")
+		},
+	}
+	installed, binaryPath, _, configExists, err := a.Detect(context.Background(), home)
+	if err != nil || !installed || !configExists || binaryPath != "/opt/homebrew/bin/agy" {
+		t.Fatalf("Detect() = (%v, %q, _, %v, %v), want (true, /opt/homebrew/bin/agy, _, true, nil)", installed, binaryPath, configExists, err)
+	}
+
+	// CLI installed even when ~/.gemini dirs do not exist yet.
+	aNoCfg := &Adapter{
+		statPath: makeStatFn(),
+		lookPath: func(bin string) (string, error) {
+			if bin == "agy" {
+				return "/opt/homebrew/bin/agy", nil
+			}
+			return "", errors.New("not found")
+		},
+	}
+	installed, binaryPath, _, configExists, err = aNoCfg.Detect(context.Background(), home)
+	if err != nil || !installed || configExists || binaryPath != "/opt/homebrew/bin/agy" {
+		t.Fatalf("Detect(no config) = (%v, %q, _, %v, %v), want (true, /opt/homebrew/bin/agy, _, false, nil)", installed, binaryPath, configExists, err)
+	}
+}
+
 func TestDetect(t *testing.T) {
 	home := t.TempDir()
 	cliDir := filepath.Join(home, ".gemini", "antigravity-cli")

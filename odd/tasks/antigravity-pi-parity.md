@@ -30,6 +30,18 @@ Delivery Strategy: ask-on-risk | Test Runner: GOCACHE=/tmp/go-build-cache go tes
   - Fix `buildCaptureArgs` in `internal/cli/mcp_server.go` so `capture-correction-plan` does not inject `--agent` (which the CLI rejects).
   - Expose `gentle_profile` (`list`, `show`, `use`, `create`) in `gentle-ai mcp-server` and reflect per-lens profile models in `dry_run_forecast`.
 
+- **S6 — `gentle-design` Workspace & Local Canvas HTTP Server (`internal/design`, `Risk: item 2 security, item 3 contracts`)**:
+  - Manage `design/<slug>/index.html`, `design/<slug>/comments.json`, and `design/system.md` with strict slug validation (`^[a-z0-9][a-z0-9_-]{0,47}$`), atomic JSON writes, and path-traversal containment.
+  - Serve localhost-only (`127.0.0.1`) HTTP canvas (`/`, `/p/<slug>/`, `/api/prototypes`, `/api/comments/<slug>` GET/POST) with `DisallowUnknownFields` and body size cap.
+
+- **S7 — `gentle-ai design` CLI & `gentle_design` MCP Tool (`Risk: item 2 security, item 3 contracts`)**:
+  - Wire `gentle-ai design <init|list|comments|comment|serve>` in `internal/app/app.go` and `internal/cli/design.go`.
+  - Expose `gentle_design` (`init`, `list`, `comments`, `comment`) in `internal/cli/mcp_server.go` with strict `DisallowUnknownFields` and per-operation field validation.
+
+- **S8 — Antigravity `gentle-ai doctor` Checks & `Adapter.Detect()` (`Risk: item 3 contracts`)**:
+  - Register `"antigravity": "agy"` in `agentToolBinaries` and add `antigravity:plugins` and `antigravity:agents` checks in `internal/cli/doctor.go`.
+  - Report `agy` binary path in `internal/agents/antigravity/adapter.go` `Detect()` via injectable `lookPath`.
+
 ## Tasks
 
 - [x] **T1** (S1): Implement `internal/cli/mcp_server.go`, `mcp_server_test.go`, and `internal/app/app.go` wiring (`case "mcp-server"`). Route: `inline` | Commit: `3787302d1`
@@ -39,7 +51,11 @@ Delivery Strategy: ask-on-risk | Test Runner: GOCACHE=/tmp/go-build-cache go tes
 - [x] **T5** (S3): Implement `internal/antigravityprofile` store, presets, repo override resolution, and validation (TDD RED -> GREEN). Route: `inline`
 - [x] **T6** (S4): Implement `gentle-ai profile <list|show|use|create>` in `internal/cli/profile.go`, wire in `internal/app/app.go`, and integrate per-lens resolution in `internal/cli/review_provider_runtime.go` (TDD RED -> GREEN). Route: `inline`
 - [x] **T7** (S5): Expose `gentle_profile` in `internal/cli/mcp_server.go`, fix `capture-correction-plan` `--agent` injection, and update `dry_run_forecast` per-lens models (TDD RED -> GREEN). Route: `inline`
-- [ ] **T8** (S3-S5): Run Go tests, static guards, `gofmtcheck`, independent verifier, and native RDD assess/review on Phase 2 commits. Route: `inline`
+- [x] **T8** (S3-S5): Run Go tests, static guards, `gofmtcheck`, independent verifier (`9c35a09a7`), and native RDD review (`review-0b63dc8a959ce8ca`, `approved`/`burned`). Route: `inline` | Commits: `df4b8a8a8`, `9c35a09a7`
+- [x] **T9** (S6): Implement `internal/design` workspace store and localhost HTTP canvas handler (TDD RED -> GREEN). Route: `inline`
+- [x] **T10** (S7): Implement `gentle-ai design` CLI (`internal/cli/design.go`, `internal/app/app.go`) and `gentle_design` MCP tool (`internal/cli/mcp_server.go`) (TDD RED -> GREEN). Route: `inline`
+- [x] **T11** (S8): Add Antigravity `doctor` checks (`tool:agy`, `antigravity:plugins`, `antigravity:agents`) in `internal/cli/doctor.go` and `agy` binary detection in `internal/agents/antigravity/adapter.go` (TDD RED -> GREEN). Route: `inline`
+- [ ] **T12** (S6-S8): Run Go tests, static guards, `gofmtcheck`, independent verifier, and native RDD assess/review on Phase 3 commits. Route: `inline`
 
 ## Log
 
@@ -50,3 +66,5 @@ Delivery Strategy: ask-on-risk | Test Runner: GOCACHE=/tmp/go-build-cache go tes
 - **L5** (Phase 2 start): User confirmed "sigamos con todas las directivas". Starting Phase 2 (`S3`-`S5`: Antigravity profiles store, CLI, per-lens reviewer resolution, and `gentle_profile` MCP tool).
 - **L6** (Phase 2 TDD): Completed T5 (`internal/antigravityprofile`), T6 (`internal/cli/profile.go`, `internal/app/app.go`, `internal/cli/review_provider_runtime.go`), and T7 (`gentle_profile` MCP tool + `capture-correction-plan` `--agent` fix + per-lens `dry_run_forecast`) with strict RED -> GREEN tests. Verified `go test -count=1 ./internal/antigravityprofile ./internal/gofmtcheck` and filtered `internal/cli` tests + refusal ratchet + literal runtime identity guards -> PASS.
 - **L7** (Phase 2 independent verification & hardening): Independent verifier (`odd-verifier`) identified 9 blockers (`S3-B1..B3`, `S4-B1..B3`, `S5-B1..B3`). Applied TDD RED -> GREEN correction batch (fail-closed `ReadStore`/`List`, `SetActiveRepo` preserving overrides, `-cwd` & `show`/`use` flag validation, `reviewProviderAdapterForRepo` wired in `review_artifact.go` and `review_provider_role_capture.go`, strict `DisallowUnknownFields` + `ValidProfileName` in `gentle_profile`, repo-override top-level model in `costForecastResult`), passed `go test` + `gofmtcheck` + static guards, and passed scoped verifier recheck (`S3: MET`, `S4: MET`, `S5: MET`).
+- **L8** (Phase 2 native RDD review): Ran 3-lens RDD review (`review-0b63dc8a959ce8ca`, `review-risk`/`review-readability`/`review-reliability`) via `gentle_review_capture_group`. Approved on first pass (`review-risk`: 0 findings) and burned authority via `acknowledge-approved` (`target_identity: sha256:03abbe95c70fd73fff34678f8512fcd497735b037f3cf7f6c28f2efdae2195a8`). Reviewed boundary advances to `9c35a09a7`. Starting Phase 3 (`S6`-`S8`).
+- **L9** (Phase 3 TDD): Completed T9 (`internal/design`), T10 (`internal/cli/design.go`, `internal/app/app.go`, `gentle_design` MCP tool), and T11 (`internal/cli/doctor.go` `tool:agy`/`antigravity:plugins`/`antigravity:agents`, `internal/agents/antigravity/adapter.go` `lookPath("agy")`) with strict RED -> GREEN tests. Verified `go test -count=1 ./internal/agents/antigravity ./internal/design ./internal/gofmtcheck` and filtered `internal/cli` (`TestRunDesign*`, `TestMCPServer*`, `TestDoctor*`, `TestCheckAntigravity*`, refusal ratchet & literal runtime identity guards) -> PASS.

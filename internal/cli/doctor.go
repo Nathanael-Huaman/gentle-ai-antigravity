@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -60,6 +61,7 @@ var agentToolBinaries = map[string]string{
 	"vscode-copilot": "code",
 	"openclaw":       "openclaw",
 	"hermes":         "hermes",
+	"antigravity":    "agy",
 }
 
 func init() {
@@ -133,7 +135,12 @@ func RunDoctor(ctx context.Context, w io.Writer) error {
 	for _, agent := range installedAgents {
 		if agent == string(model.AgentPi) {
 			checks = append(checks, doctor.Check{ID: "pi:mcp", Run: func(context.Context) doctor.Result { return checkPiMCP(homeDir) }})
-			break
+		}
+		if agent == string(model.AgentAntigravity) {
+			checks = append(checks,
+				doctor.Check{ID: "antigravity:plugins", Run: func(context.Context) doctor.Result { return checkAntigravityPlugins(homeDir) }},
+				doctor.Check{ID: "antigravity:agents", Run: func(context.Context) doctor.Result { return checkAntigravityAgents(homeDir) }},
+			)
 		}
 	}
 	report := (doctor.Runner{Checks: checks}).Run(ctx)
@@ -959,5 +966,71 @@ func checkInstalledAssetVersion(homeDir string) CheckResult {
 	return CheckResult{
 		Status: CheckStatusPass,
 		Detail: fmt.Sprintf("installed assets match running binary version (%s)", AppVersion),
+	}
+}
+
+func checkAntigravityPlugins(homeDir string) CheckResult {
+	pluginDir := filepath.Join(homeDir, ".gemini", "config", "plugins", "gentle-ai-hooks")
+	required := []string{"plugin.json", filepath.Join("hooks", "hooks.json"), "mcp_config.json"}
+	var missing []string
+	var invalid []string
+	for _, rel := range required {
+		full := filepath.Join(pluginDir, rel)
+		data, err := os.ReadFile(full)
+		if err != nil {
+			missing = append(missing, rel)
+			continue
+		}
+		if !json.Valid(data) {
+			invalid = append(invalid, rel)
+		}
+	}
+	if len(missing) > 0 || len(invalid) > 0 {
+		parts := []string{}
+		if len(missing) > 0 {
+			parts = append(parts, "missing: "+strings.Join(missing, ", "))
+		}
+		if len(invalid) > 0 {
+			parts = append(parts, "invalid JSON: "+strings.Join(invalid, ", "))
+		}
+		return CheckResult{
+			Name:   "antigravity:plugins",
+			Status: CheckStatusWarn,
+			Detail: fmt.Sprintf("gentle-ai-hooks plugin incomplete (%s) — run `gentle-ai sync`", strings.Join(parts, "; ")),
+		}
+	}
+	return CheckResult{
+		Name:   "antigravity:plugins",
+		Status: CheckStatusPass,
+		Detail: "gentle-ai-hooks plugin valid (plugin.json, hooks/hooks.json, mcp_config.json)",
+	}
+}
+
+func checkAntigravityAgents(homeDir string) CheckResult {
+	agentsDir := filepath.Join(homeDir, ".gemini", "config", "agents")
+	required := []string{
+		"review-risk.md",
+		"review-readability.md",
+		"review-reliability.md",
+		"review-resilience.md",
+		"review-refuter.md",
+	}
+	var missing []string
+	for _, name := range required {
+		if _, err := os.Stat(filepath.Join(agentsDir, name)); err != nil {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return CheckResult{
+			Name:   "antigravity:agents",
+			Status: CheckStatusWarn,
+			Detail: fmt.Sprintf("missing native review agents (%s) — run `gentle-ai sync`", strings.Join(missing, ", ")),
+		}
+	}
+	return CheckResult{
+		Name:   "antigravity:agents",
+		Status: CheckStatusPass,
+		Detail: "all 5 native review-* agents present in ~/.gemini/config/agents",
 	}
 }

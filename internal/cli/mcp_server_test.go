@@ -59,8 +59,8 @@ func TestMCPServerInitializeAndListTools(t *testing.T) {
 	for _, tool := range listResp.Result.Tools {
 		names = append(names, tool.Name)
 	}
-	if strings.Join(names, ",") != "gentle_review,gentle_review_capture,gentle_review_capture_group,gentle_profile" {
-		t.Fatalf("tools/list = %v, want gentle_review, gentle_review_capture, gentle_review_capture_group, gentle_profile", names)
+	if strings.Join(names, ",") != "gentle_review,gentle_review_capture,gentle_review_capture_group,gentle_profile,gentle_design" {
+		t.Fatalf("tools/list = %v, want gentle_review, gentle_review_capture, gentle_review_capture_group, gentle_profile, gentle_design", names)
 	}
 }
 
@@ -360,5 +360,44 @@ func TestMCPServerDryRunForecastUsesRepoOverrideDefaultModel(t *testing.T) {
 	}
 	if payload["model"] != "gemini-2.5-pro" {
 		t.Fatalf("payload.model = %v, want %q from repo override", payload["model"], "gemini-2.5-pro")
+	}
+}
+
+func TestMCPServerGentleDesignTool(t *testing.T) {
+	repo := t.TempDir()
+	srv := newMCPServer("test")
+
+	initRes := srv.callTool("gentle_design", json.RawMessage(fmt.Sprintf(`{"operation":"init","slug":"dash","title":"Dashboard","cwd":%q}`, repo)))
+	if initRes.IsError || !strings.Contains(initRes.Content[0].Text, `"dash"`) {
+		t.Fatalf("gentle_design init failed: %+v", initRes)
+	}
+
+	commentRes := srv.callTool("gentle_design", json.RawMessage(fmt.Sprintf(`{"operation":"comment","slug":"dash","body":"Refine sidebar","author":"qa","selector":"aside","cwd":%q}`, repo)))
+	if commentRes.IsError {
+		t.Fatalf("gentle_design comment failed: %+v", commentRes)
+	}
+
+	listRes := srv.callTool("gentle_design", json.RawMessage(fmt.Sprintf(`{"operation":"list","cwd":%q}`, repo)))
+	if listRes.IsError || !strings.Contains(listRes.Content[0].Text, `"comment_count": 1`) {
+		t.Fatalf("gentle_design list failed: %+v", listRes)
+	}
+
+	commentsRes := srv.callTool("gentle_design", json.RawMessage(fmt.Sprintf(`{"operation":"comments","slug":"dash","cwd":%q}`, repo)))
+	if commentsRes.IsError || !strings.Contains(commentsRes.Content[0].Text, `"Refine sidebar"`) {
+		t.Fatalf("gentle_design comments failed: %+v", commentsRes)
+	}
+
+	// Reject unknown fields, invalid slugs, and inapplicable fields.
+	for _, raw := range []string{
+		`{"operation":"list","unknown":true}`,
+		`{"operation":"list","slug":"dash"}`,
+		`{"operation":"init","slug":"--bad"}`,
+		`{"operation":"comments","slug":"dash","body":"extra"}`,
+		`{"operation":"serve","cwd":"/tmp"}`,
+	} {
+		res := srv.callTool("gentle_design", json.RawMessage(raw))
+		if !res.IsError {
+			t.Fatalf("gentle_design(%s) succeeded unexpectedly: %s", raw, res.Content[0].Text)
+		}
 	}
 }

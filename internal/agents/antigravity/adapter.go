@@ -3,6 +3,7 @@ package antigravity
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/agents/capabilitymanifest"
@@ -17,11 +18,13 @@ type statResult struct {
 
 type Adapter struct {
 	statPath func(string) statResult
+	lookPath func(string) (string, error)
 }
 
 func NewAdapter() *Adapter {
 	return &Adapter{
 		statPath: defaultStat,
+		lookPath: exec.LookPath,
 	}
 }
 
@@ -76,14 +79,23 @@ func (a *Adapter) Tier() model.SupportTier {
 
 func (a *Adapter) Detect(_ context.Context, homeDir string) (bool, string, string, bool, error) {
 	configPath := a.GlobalConfigDir(homeDir)
+	binaryPath := ""
+	if a.lookPath != nil {
+		if resolved, err := a.lookPath("agy"); err == nil {
+			binaryPath = resolved
+		}
+	}
 	for _, evidence := range []string{a.antigravityRoot(homeDir), a.migratedMarker(homeDir), a.antigravityVariantDir(homeDir)} {
 		stat := a.statPath(evidence)
 		if stat.err == nil {
-			return true, "", configPath, true, nil
+			return true, binaryPath, configPath, true, nil
 		}
 		if !os.IsNotExist(stat.err) {
 			return false, "", "", false, stat.err
 		}
+	}
+	if binaryPath != "" {
+		return true, binaryPath, configPath, false, nil
 	}
 	return false, "", configPath, false, nil
 }

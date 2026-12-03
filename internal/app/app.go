@@ -139,6 +139,8 @@ func RunArgs(args []string, stdout io.Writer) error {
 			return cli.RunMCPServer(args[1:], Version, os.Stdin, stdout)
 		case "profile":
 			return cli.RunProfile(args[1:], stdout)
+		case "design":
+			return cli.RunDesign(args[1:], stdout)
 		case "review":
 			// The kill switch must stay reachable even when review authority
 			// itself is disabled, so it is dispatched ahead of the facade.

@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/antigravityprofile"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/design"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -89,7 +90,7 @@ func newMCPServer(version string) *mcpServer {
 // `gentle_review_capture_group`).
 func RunMCPServer(args []string, version string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		_, err := fmt.Fprintln(stdout, "Usage: gentle-ai mcp-server\n\nStarts a stdio JSON-RPC 2.0 MCP server exposing gentle_review, gentle_review_capture, gentle_review_capture_group, and gentle_profile.")
+		_, err := fmt.Fprintln(stdout, "Usage: gentle-ai mcp-server\n\nStarts a stdio JSON-RPC 2.0 MCP server exposing gentle_review, gentle_review_capture, gentle_review_capture_group, gentle_profile, and gentle_design.")
 		return err
 	}
 	if len(args) > 0 {
@@ -389,6 +390,45 @@ func (s *mcpServer) tools() []mcpToolDef {
 				"required": []string{"operation"},
 			},
 		},
+		{
+			Name:        "gentle_design",
+			Description: "Manage local gentle-design prototypes and comments (init, list, comments, comment).",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"operation": map[string]any{
+						"type":        "string",
+						"description": "Design workspace operation to execute.",
+						"enum":        []string{"init", "list", "comments", "comment"},
+					},
+					"slug": map[string]any{
+						"type":        "string",
+						"description": "Prototype slug (required for init, comments, comment).",
+					},
+					"title": map[string]any{
+						"type":        "string",
+						"description": "Optional prototype title for init.",
+					},
+					"body": map[string]any{
+						"type":        "string",
+						"description": "Comment text (required for comment).",
+					},
+					"author": map[string]any{
+						"type":        "string",
+						"description": "Optional comment author.",
+					},
+					"selector": map[string]any{
+						"type":        "string",
+						"description": "Optional CSS selector for comment.",
+					},
+					"cwd": map[string]any{
+						"type":        "string",
+						"description": "Optional target repository directory.",
+					},
+				},
+				"required": []string{"operation"},
+			},
+		},
 	}
 }
 
@@ -402,6 +442,8 @@ func (s *mcpServer) callTool(name string, rawArgs json.RawMessage) mcpToolCallRe
 		return s.callGentleReviewCaptureGroup(rawArgs)
 	case "gentle_profile":
 		return s.callGentleProfile(rawArgs)
+	case "gentle_design":
+		return s.callGentleDesign(rawArgs)
 	default:
 		return mcpErrorResult(fmt.Sprintf("unknown MCP tool %q", name))
 	}
@@ -837,6 +879,97 @@ func (s *mcpServer) callGentleProfile(raw json.RawMessage) mcpToolCallResult {
 
 	var out bytes.Buffer
 	err := RunProfile(cmdArgs, &out)
+	return mcpCommandOutput(out.String(), err)
+}
+
+type gentleDesignInput struct {
+	Operation string `json:"operation"`
+	Slug      string `json:"slug"`
+	Title     string `json:"title"`
+	Body      string `json:"body"`
+	Author    string `json:"author"`
+	Selector  string `json:"selector"`
+	Cwd       string `json:"cwd"`
+}
+
+func (s *mcpServer) callGentleDesign(raw json.RawMessage) mcpToolCallResult {
+	var in gentleDesignInput
+	if len(raw) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			return mcpErrorResult(fmt.Sprintf("invalid gentle_design arguments: %v", err))
+		}
+	}
+	op := strings.TrimSpace(in.Operation)
+	slug := strings.TrimSpace(in.Slug)
+	title := strings.TrimSpace(in.Title)
+	body := strings.TrimSpace(in.Body)
+	author := strings.TrimSpace(in.Author)
+	selector := strings.TrimSpace(in.Selector)
+	cwd := strings.TrimSpace(in.Cwd)
+
+	var cmdArgs []string
+	switch op {
+	case "list":
+		if slug != "" || title != "" || body != "" || author != "" || selector != "" {
+			return mcpErrorResult("gentle_design list accepts only optional cwd")
+		}
+		cmdArgs = []string{"list", "--json"}
+		if cwd != "" {
+			cmdArgs = append(cmdArgs, "--cwd", cwd)
+		}
+	case "init":
+		if body != "" || author != "" || selector != "" {
+			return mcpErrorResult("gentle_design init accepts only slug, optional title, and optional cwd")
+		}
+		if !design.ValidSlug(slug) {
+			return mcpErrorResult(fmt.Sprintf("gentle_design init: invalid slug %q", slug))
+		}
+		cmdArgs = []string{"init", slug, "--json"}
+		if title != "" {
+			cmdArgs = append(cmdArgs, "--title", title)
+		}
+		if cwd != "" {
+			cmdArgs = append(cmdArgs, "--cwd", cwd)
+		}
+	case "comments":
+		if title != "" || body != "" || author != "" || selector != "" {
+			return mcpErrorResult("gentle_design comments accepts only slug and optional cwd")
+		}
+		if !design.ValidSlug(slug) {
+			return mcpErrorResult(fmt.Sprintf("gentle_design comments: invalid slug %q", slug))
+		}
+		cmdArgs = []string{"comments", slug, "--json"}
+		if cwd != "" {
+			cmdArgs = append(cmdArgs, "--cwd", cwd)
+		}
+	case "comment":
+		if title != "" {
+			return mcpErrorResult("gentle_design comment does not accept title")
+		}
+		if !design.ValidSlug(slug) {
+			return mcpErrorResult(fmt.Sprintf("gentle_design comment: invalid slug %q", slug))
+		}
+		if body == "" {
+			return mcpErrorResult("gentle_design comment requires body")
+		}
+		cmdArgs = []string{"comment", slug, "--body", body, "--json"}
+		if author != "" {
+			cmdArgs = append(cmdArgs, "--author", author)
+		}
+		if selector != "" {
+			cmdArgs = append(cmdArgs, "--selector", selector)
+		}
+		if cwd != "" {
+			cmdArgs = append(cmdArgs, "--cwd", cwd)
+		}
+	default:
+		return mcpErrorResult(fmt.Sprintf("gentle_design: unsupported operation %q (allowed: init, list, comments, comment)", op))
+	}
+
+	var out bytes.Buffer
+	err := RunDesign(cmdArgs, &out)
 	return mcpCommandOutput(out.String(), err)
 }
 
