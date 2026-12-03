@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/antigravityprofile"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -144,5 +145,49 @@ func TestAntigravityReviewAdapterUsesSavedCLIModelSlugOnlyWhenValid(t *testing.T
 	agyAdapter = adapter.(*reviewerprovider.AntigravityAdapter)
 	if agyAdapter.Model != "" {
 		t.Fatalf("tier name persisted in AntigravityReviewModel should fall back to empty slug, got %q", agyAdapter.Model)
+	}
+}
+
+func TestAntigravityReviewAdapterUsesActiveProfilePerLensModel(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	if err := state.Write(home, state.InstallState{AntigravityReviewModel: "legacy-fallback-model"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := antigravityprofile.UpsertGlobal(home, antigravityprofile.Profile{
+		Name: "per-lens",
+		ReviewModels: map[string]string{
+			"default":     "gemini-2.5-flash",
+			"risk":        "gemini-2.5-pro",
+			"reliability": "gemini-4-hydrogen-high",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := antigravityprofile.SetActiveGlobal(home, "per-lens"); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		role string
+		lens string
+		want string
+	}{
+		{reviewProviderRoleLens, "review-risk", "gemini-2.5-pro"},
+		{reviewProviderRoleLens, "review-reliability", "gemini-4-hydrogen-high"},
+		{reviewProviderRoleLens, "review-readability", "gemini-2.5-flash"},
+		{reviewProviderRoleRefuter, "", "gemini-2.5-flash"},
+	}
+	for _, tc := range cases {
+		adapter, err := reviewProviderAdapter(tc.role, model.AgentAntigravity, tc.lens)
+		if err != nil {
+			t.Fatalf("reviewProviderAdapter(%s, %s) error = %v", tc.role, tc.lens, err)
+		}
+		got := adapter.(*reviewerprovider.AntigravityAdapter).Model
+		if got != tc.want {
+			t.Errorf("role=%s lens=%s model=%q, want %q", tc.role, tc.lens, got, tc.want)
+		}
 	}
 }

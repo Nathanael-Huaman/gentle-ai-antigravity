@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/antigravityprofile"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewerprovider"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/state"
@@ -55,15 +56,24 @@ func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (re
 		codex.Model = savedCodexReviewModel(key)
 	}
 	if agy, ok := adapter.(*reviewerprovider.AntigravityAdapter); ok {
-		agy.Model = savedAntigravityReviewModel()
+		agy.Model = savedAntigravityReviewModelFor(key, "")
 	}
 	return adapter, nil
 }
 
 func savedAntigravityReviewModel() string {
+	return savedAntigravityReviewModelFor("default", "")
+}
+
+func savedAntigravityReviewModelFor(roleKey, repoDir string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
+	}
+	if resolved, err := antigravityprofile.Resolve(home, repoDir); err == nil {
+		if slug := resolved.Profile.ReviewModelFor(roleKey); slug != "" {
+			return slug
+		}
 	}
 	installed, err := state.Read(home)
 	if err != nil {

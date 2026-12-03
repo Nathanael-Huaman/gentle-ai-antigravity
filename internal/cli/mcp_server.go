@@ -88,7 +88,7 @@ func newMCPServer(version string) *mcpServer {
 // `gentle_review_capture_group`).
 func RunMCPServer(args []string, version string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		_, err := fmt.Fprintln(stdout, "Usage: gentle-ai mcp-server\n\nStarts a stdio JSON-RPC 2.0 MCP server exposing gentle_review, gentle_review_capture, and gentle_review_capture_group.")
+		_, err := fmt.Fprintln(stdout, "Usage: gentle-ai mcp-server\n\nStarts a stdio JSON-RPC 2.0 MCP server exposing gentle_review, gentle_review_capture, gentle_review_capture_group, and gentle_profile.")
 		return err
 	}
 	if len(args) > 0 {
@@ -338,6 +338,56 @@ func (s *mcpServer) tools() []mcpToolDef {
 				"required": []string{"slots"},
 			},
 		},
+		{
+			Name:        "gentle_profile",
+			Description: "Inspect, switch, or create Antigravity execution and per-lens review model profiles (list, show, use, create).",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"operation": map[string]any{
+						"type":        "string",
+						"description": "Profile operation to execute.",
+						"enum":        []string{"list", "show", "use", "create"},
+					},
+					"name": map[string]any{
+						"type":        "string",
+						"description": "Profile name (required for use/create, optional for show).",
+					},
+					"scope": map[string]any{
+						"type":        "string",
+						"description": "Activation scope for use (global or repo).",
+						"enum":        []string{"global", "repo"},
+					},
+					"cwd": map[string]any{
+						"type":        "string",
+						"description": "Optional repository directory for repo-override resolution or --scope=repo.",
+					},
+					"from": map[string]any{
+						"type":        "string",
+						"description": "Base profile name when creating a custom profile.",
+					},
+					"description": map[string]any{
+						"type":        "string",
+						"description": "Optional profile description for create.",
+					},
+					"persona": map[string]any{
+						"type":        "string",
+						"description": "Optional persona override for create.",
+					},
+					"review_models": map[string]any{
+						"type":                 "object",
+						"additionalProperties": map[string]any{"type": "string"},
+						"description":          "Per-lens CLI model slugs (keys: default, risk, readability, reliability, resilience, refuter, validator).",
+					},
+					"model_tiers": map[string]any{
+						"type":                 "object",
+						"additionalProperties": map[string]any{"type": "string"},
+						"description":          "Per-role subagent tiers (inherit, flash_lite, flash, pro).",
+					},
+				},
+				"required": []string{"operation"},
+			},
+		},
 	}
 }
 
@@ -349,6 +399,8 @@ func (s *mcpServer) callTool(name string, rawArgs json.RawMessage) mcpToolCallRe
 		return s.callGentleReviewCapture(rawArgs)
 	case "gentle_review_capture_group":
 		return s.callGentleReviewCaptureGroup(rawArgs)
+	case "gentle_profile":
+		return s.callGentleProfile(rawArgs)
 	default:
 		return mcpErrorResult(fmt.Sprintf("unknown MCP tool %q", name))
 	}
@@ -523,7 +575,7 @@ func (s *mcpServer) callGentleReviewCapture(raw json.RawMessage) mcpToolCallResu
 		if lens != "" {
 			lenses = append(lenses, lens)
 		}
-		return s.costForecastResult(1, lenses)
+		return s.costForecastResult(1, lenses, in.Cwd)
 	}
 	cmdArgs := s.buildCaptureArgs(op, in.Cwd, in.Args)
 	var out bytes.Buffer
@@ -568,7 +620,7 @@ func (s *mcpServer) callGentleReviewCaptureGroup(raw json.RawMessage) mcpToolCal
 				lenses = append(lenses, lens)
 			}
 		}
-		return s.costForecastResult(len(in.Slots), lenses)
+		return s.costForecastResult(len(in.Slots), lenses, in.Cwd)
 	}
 
 	type slotOutcome struct {
@@ -641,7 +693,7 @@ func (s *mcpServer) callGentleReviewCaptureGroup(raw json.RawMessage) mcpToolCal
 	}
 }
 
-func (s *mcpServer) costForecastResult(runs int, lenses []string) mcpToolCallResult {
+func (s *mcpServer) costForecastResult(runs int, lenses []string, cwd string) mcpToolCallResult {
 	modelName := "default (Antigravity settings.json)"
 	if s.reviewModel != nil {
 		if slug := strings.TrimSpace(s.reviewModel()); slug != "" {
@@ -655,10 +707,97 @@ func (s *mcpServer) costForecastResult(runs int, lenses []string) mcpToolCallRes
 		"model":      modelName,
 		"lenses":     lenses,
 	}
+	if len(lenses) > 0 {
+		lensModels := make(map[string]string, len(lenses))
+		for _, l := range lenses {
+			resolved := savedAntigravityReviewModelFor(l, cwd)
+			if resolved == "" {
+				resolved = modelName
+			}
+			lensModels[l] = resolved
+		}
+		payload["lens_models"] = lensModels
+	}
 	encoded, _ := json.MarshalIndent(payload, "", "  ")
 	return mcpToolCallResult{
 		Content: []mcpTextContent{{Type: "text", Text: string(encoded)}},
 	}
+}
+
+type gentleProfileInput struct {
+	Operation    string            `json:"operation"`
+	Name         string            `json:"name"`
+	Scope        string            `json:"scope"`
+	Cwd          string            `json:"cwd"`
+	From         string            `json:"from"`
+	Description  string            `json:"description"`
+	Persona      string            `json:"persona"`
+	ReviewModels map[string]string `json:"review_models"`
+	ModelTiers   map[string]string `json:"model_tiers"`
+}
+
+func (s *mcpServer) callGentleProfile(raw json.RawMessage) mcpToolCallResult {
+	var in gentleProfileInput
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return mcpErrorResult(fmt.Sprintf("invalid gentle_profile arguments: %v", err))
+		}
+	}
+	op := strings.TrimSpace(in.Operation)
+	var cmdArgs []string
+	switch op {
+	case "list":
+		cmdArgs = []string{"list", "--json"}
+		if strings.TrimSpace(in.Cwd) != "" {
+			cmdArgs = append(cmdArgs, "--cwd", strings.TrimSpace(in.Cwd))
+		}
+	case "show":
+		cmdArgs = []string{"show"}
+		if strings.TrimSpace(in.Name) != "" {
+			cmdArgs = append(cmdArgs, strings.TrimSpace(in.Name))
+		}
+		cmdArgs = append(cmdArgs, "--json")
+		if strings.TrimSpace(in.Cwd) != "" {
+			cmdArgs = append(cmdArgs, "--cwd", strings.TrimSpace(in.Cwd))
+		}
+	case "use":
+		if strings.TrimSpace(in.Name) == "" {
+			return mcpErrorResult("gentle_profile use requires name")
+		}
+		cmdArgs = []string{"use", strings.TrimSpace(in.Name), "--json"}
+		if strings.TrimSpace(in.Scope) != "" {
+			cmdArgs = append(cmdArgs, "--scope", strings.TrimSpace(in.Scope))
+		}
+		if strings.TrimSpace(in.Cwd) != "" {
+			cmdArgs = append(cmdArgs, "--cwd", strings.TrimSpace(in.Cwd))
+		}
+	case "create":
+		if strings.TrimSpace(in.Name) == "" {
+			return mcpErrorResult("gentle_profile create requires name")
+		}
+		cmdArgs = []string{"create", strings.TrimSpace(in.Name), "--json"}
+		if strings.TrimSpace(in.From) != "" {
+			cmdArgs = append(cmdArgs, "--from", strings.TrimSpace(in.From))
+		}
+		if strings.TrimSpace(in.Description) != "" {
+			cmdArgs = append(cmdArgs, "--description", strings.TrimSpace(in.Description))
+		}
+		if strings.TrimSpace(in.Persona) != "" {
+			cmdArgs = append(cmdArgs, "--persona", strings.TrimSpace(in.Persona))
+		}
+		for role, slug := range in.ReviewModels {
+			cmdArgs = append(cmdArgs, "--review-model", fmt.Sprintf("%s=%s", role, slug))
+		}
+		for role, tier := range in.ModelTiers {
+			cmdArgs = append(cmdArgs, "--tier", fmt.Sprintf("%s=%s", role, tier))
+		}
+	default:
+		return mcpErrorResult(fmt.Sprintf("gentle_profile: unsupported operation %q (allowed: list, show, use, create)", op))
+	}
+
+	var out bytes.Buffer
+	err := RunProfile(cmdArgs, &out)
+	return mcpCommandOutput(out.String(), err)
 }
 
 func (s *mcpServer) buildCaptureArgs(op, cwd string, rawArgs []string) []string {
@@ -667,7 +806,7 @@ func (s *mcpServer) buildCaptureArgs(op, cwd string, rawArgs []string) []string 
 	if strings.TrimSpace(cwd) != "" && !hasFlag(extra, "--cwd") {
 		extra = append(extra, "--cwd="+strings.TrimSpace(cwd))
 	}
-	if !hasFlag(extra, "--agent") {
+	if op != "capture-correction-plan" && !hasFlag(extra, "--agent") {
 		extra = append(extra, fmt.Sprintf("--agent=%s", s.defaultAgent))
 	}
 	return append(args, extra...)

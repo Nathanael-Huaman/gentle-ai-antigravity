@@ -57,8 +57,8 @@ func TestMCPServerInitializeAndListTools(t *testing.T) {
 	for _, tool := range listResp.Result.Tools {
 		names = append(names, tool.Name)
 	}
-	if strings.Join(names, ",") != "gentle_review,gentle_review_capture,gentle_review_capture_group" {
-		t.Fatalf("tools/list = %v, want gentle_review, gentle_review_capture, gentle_review_capture_group", names)
+	if strings.Join(names, ",") != "gentle_review,gentle_review_capture,gentle_review_capture_group,gentle_profile" {
+		t.Fatalf("tools/list = %v, want gentle_review, gentle_review_capture, gentle_review_capture_group, gentle_profile", names)
 	}
 }
 
@@ -255,5 +255,59 @@ func TestRunMCPServerRejectsUnexpectedArgs(t *testing.T) {
 	}
 	if !strings.Contains(helpOut.String(), "Usage: gentle-ai mcp-server") {
 		t.Fatalf("unexpected help output: %q", helpOut.String())
+	}
+}
+
+func TestMCPServerGentleProfileAndCorrectionPlanNoAgentFlag(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	srv := newMCPServer("test")
+
+	// 1. capture-correction-plan must NOT inject --agent (CLI rejects --agent on capture-correction-plan)
+	built := srv.buildCaptureArgs("capture-correction-plan", "/tmp/repo", []string{"--lineage=rev-1", "--correction-lines=10"})
+	for _, tok := range built {
+		if strings.HasPrefix(tok, "--agent") {
+			t.Fatalf("capture-correction-plan unexpectedly injected %q in %v", tok, built)
+		}
+	}
+
+	// 2. gentle_profile create -> use -> show -> list
+	createRes := srv.callTool("gentle_profile", json.RawMessage(`{
+		"operation": "create",
+		"name": "mcp-prof",
+		"from": "performance",
+		"review_models": {"risk": "gemini-2.5-pro", "default": "gemini-2.5-flash"}
+	}`))
+	if createRes.IsError {
+		t.Fatalf("gentle_profile create error: %+v", createRes)
+	}
+	useRes := srv.callTool("gentle_profile", json.RawMessage(`{"operation":"use","name":"mcp-prof","scope":"global"}`))
+	if useRes.IsError {
+		t.Fatalf("gentle_profile use error: %+v", useRes)
+	}
+	showRes := srv.callTool("gentle_profile", json.RawMessage(`{"operation":"show"}`))
+	if showRes.IsError || !strings.Contains(showRes.Content[0].Text, `"mcp-prof"`) {
+		t.Fatalf("gentle_profile show unexpected: %+v", showRes)
+	}
+	badRes := srv.callTool("gentle_profile", json.RawMessage(`{"operation":"delete","name":"mcp-prof"}`))
+	if !badRes.IsError {
+		t.Fatalf("expected error for unsupported gentle_profile operation, got %+v", badRes)
+	}
+
+	// 3. dry_run_forecast reflects per-lens models from active profile
+	forecast := srv.callTool("gentle_review_capture_group", json.RawMessage(`{
+		"dry_run_forecast": true,
+		"slots": [
+			{"operation":"capture-result","args":["--lens=review-risk"]},
+			{"operation":"capture-result","args":["--lens=review-readability"]}
+		]
+	}`))
+	if forecast.IsError {
+		t.Fatalf("forecast returned error: %+v", forecast)
+	}
+	if !strings.Contains(forecast.Content[0].Text, `"gemini-2.5-pro"`) || !strings.Contains(forecast.Content[0].Text, `"gemini-2.5-flash"`) {
+		t.Fatalf("expected per-lens models in forecast, got: %s", forecast.Content[0].Text)
 	}
 }
