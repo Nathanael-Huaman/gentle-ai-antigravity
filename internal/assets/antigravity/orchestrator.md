@@ -146,3 +146,5 @@ Search engram (`mem_search`) for relevant prior context before starting when ava
 ## State and Conventions
 
 Convention files under `~/.gemini/config/skills/_shared/` (global), `.agents/skills/_shared/` (workspace), or legacy `.agent/skills/_shared/` (workspace fallback): `engram-convention.md`, `persistence-contract.md`, `review-ledger-contract.md`, `verify-method.md`.
+
+When the `gentle-ai-review` MCP server is available (`gentle_review`, `gentle_review_capture`, `gentle_review_capture_group`), prefer it for RDD lifecycle operations and concurrent lens capture to avoid terminal sandbox restrictions on `~/.gentle-ai`.

@@ -24,6 +24,16 @@ const antigravityHooksPluginJSON = `{
 }
 `
 
+const antigravityHooksMCPConfigJSON = `{
+  "mcpServers": {
+    "gentle-ai-review": {
+      "command": "gentle-ai",
+      "args": ["mcp-server"]
+    }
+  }
+}
+`
+
 // AntigravityHooksPluginDir returns the managed hooks plugin directory under
 // Antigravity's shared customization root (~/.gemini/config/plugins/gentle-ai-hooks).
 // It is deliberately separate from gentle-ai-engram, whose assets are byte-verified.
@@ -37,6 +47,7 @@ func AntigravityHooksPluginAssetPaths(homeDir string) []string {
 	return []string{
 		filepath.Join(dir, "plugin.json"),
 		filepath.Join(dir, "hooks.json"),
+		filepath.Join(dir, "mcp_config.json"),
 	}
 }
 
@@ -126,6 +137,7 @@ func installAntigravityHooks(homeDir string, adapter agents.Adapter, platform st
 	}{
 		{filepath.Join(pluginDir, "plugin.json"), []byte(antigravityHooksPluginJSON)},
 		{filepath.Join(pluginDir, "hooks.json"), hooksBytes},
+		{filepath.Join(pluginDir, "mcp_config.json"), []byte(antigravityHooksMCPConfigJSON)},
 	}
 	changed := false
 	files := make([]string, 0, len(assets))
@@ -187,6 +199,8 @@ func isManagedAntigravityHooksAsset(name string, content []byte) bool {
 	switch name {
 	case "plugin.json":
 		return bytes.Equal(content, []byte(antigravityHooksPluginJSON))
+	case "mcp_config.json":
+		return bytes.Equal(content, []byte(antigravityHooksMCPConfigJSON))
 	case "hooks.json":
 		for _, plat := range []string{"darwin", "linux", "windows"} {
 			if candidate, err := antigravityHooksJSON(plat, model.AgentAntigravity); err == nil && bytes.Equal(content, candidate) {

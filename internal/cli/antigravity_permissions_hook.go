@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,9 +10,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
 type antigravityPreToolUsePayload struct {
+	Cwd      string `json:"cwd"`
 	ToolCall struct {
 		Name string         `json:"name"`
 		Args map[string]any `json:"args"`
@@ -35,9 +41,15 @@ var antigravityFileArgKeys = []string{
 }
 
 var (
-	destructiveRmPattern = regexp.MustCompile(`(?:^|\s|;|&|\|)(?:sudo\s+)?rm\s+-[a-zA-Z]*(?:r[a-zA-Z]*f|f[a-zA-Z]*r)[a-zA-Z]*\s+(?:/\*?|~(?:/\*?)?)(?:\s|$|;|&&|\|)`)
-	cmdDotEnvPattern     = regexp.MustCompile(`(?:^|[\s"'` + "`" + `=:(/])\.env(?:\.[A-Za-z0-9_.-]+)?(?:$|[\s"'` + "`" + `),;|&>])`)
+	destructiveRmPattern    = regexp.MustCompile(`(?:^|\s|;|&|\|)(?:sudo\s+)?rm\s+-[a-zA-Z]*(?:r[a-zA-Z]*f|f[a-zA-Z]*r)[a-zA-Z]*\s+(?:/\*?|~(?:/\*?)?)(?:\s|$|;|&&|\|)`)
+	cmdDotEnvPattern        = regexp.MustCompile(`(?:^|[\s"'` + "`" + `=:(/])\.env(?:\.[A-Za-z0-9_.-]+)?(?:$|[\s"'` + "`" + `),;|&>])`)
+	gitPushCmdPattern       = regexp.MustCompile(`(?:^|&&|\|\||;|\|)\s*git(?:\s+-C\s+(?:"([^"]+)"|'([^']+)'|(\S+)))?\s+push(?:\s|$)`)
+	ghPRCreateCmdPattern    = regexp.MustCompile(`(?:^|&&|\|\||;|\|)\s*gh\s+pr\s+create(?:\s|$)`)
+	preDeliverySkipFlagsPat = regexp.MustCompile(`(?:^|\s)(?:--dry-run|-n|--help|-h)(?:\s|$)`)
 )
+
+// antigravityPreDeliveryChecker is overridden in unit tests.
+var antigravityPreDeliveryChecker = defaultCheckAntigravityPreDeliveryGuard
 
 // RunHook dispatches runtime-native hook helpers (`gentle-ai hook <verb>`).
 func RunHook(args []string, stdout io.Writer) error {
@@ -89,6 +101,11 @@ func evaluateAntigravityPreToolUse(payload antigravityPreToolUsePayload, homeDir
 		}
 		if reason := matchSensitiveCommand(cmd, homeDir); reason != "" {
 			return antigravityPreToolUseDecision{Decision: "deny", Reason: reason}
+		}
+		if targetCwd, isDelivery := matchPreDeliveryCommand(cmd, payload.Cwd); isDelivery {
+			if reason := antigravityPreDeliveryChecker(targetCwd); reason != "" {
+				return antigravityPreToolUseDecision{Decision: "deny", Reason: reason}
+			}
 		}
 		return antigravityPreToolUseDecision{Decision: "allow"}
 	}
@@ -189,6 +206,90 @@ func matchSensitiveCommand(commandLine, homeDir string) string {
 			if strings.Contains(commandLine, prefix) {
 				return spec.reason
 			}
+		}
+	}
+	return ""
+}
+
+func matchPreDeliveryCommand(commandLine, payloadCwd string) (string, bool) {
+	if os.Getenv("GENTLE_AI_SKIP_PRE_DELIVERY_GUARD") == "1" {
+		return "", false
+	}
+	trimmed := strings.TrimSpace(commandLine)
+	if trimmed == "" || preDeliverySkipFlagsPat.MatchString(trimmed) {
+		return "", false
+	}
+	if match := gitPushCmdPattern.FindStringSubmatch(trimmed); match != nil {
+		for _, group := range match[1:] {
+			if strings.TrimSpace(group) != "" {
+				return strings.TrimSpace(group), true
+			}
+		}
+		return resolvePreDeliveryCwd(payloadCwd), true
+	}
+	if ghPRCreateCmdPattern.MatchString(trimmed) {
+		return resolvePreDeliveryCwd(payloadCwd), true
+	}
+	return "", false
+}
+
+func resolvePreDeliveryCwd(payloadCwd string) string {
+	if trimmed := strings.TrimSpace(payloadCwd); trimmed != "" {
+		return trimmed
+	}
+	cwd, _ := os.Getwd()
+	return cwd
+}
+
+func defaultCheckAntigravityPreDeliveryGuard(cwd string) string {
+	if strings.TrimSpace(cwd) == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	mode, err := ReviewModeStatus(ctx, cwd)
+	if err != nil || !mode.Enabled() {
+		return ""
+	}
+
+	var statusOut bytes.Buffer
+	statusArgs := []string{
+		"status",
+		"--cwd=" + cwd,
+		"--contract=" + mcpDefaultReviewContract,
+		"--next-transition=true",
+		fmt.Sprintf("--agent=%s", model.AgentAntigravity),
+	}
+	if err := RunReview(statusArgs, &statusOut); err == nil {
+		var statusDoc struct {
+			Authority struct {
+				LineageID string `json:"lineage_id"`
+				State     string `json:"state"`
+			} `json:"authority"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(statusOut.Bytes()), &statusDoc) == nil {
+			switch statusDoc.Authority.State {
+			case "reviewing", "correction_required", "approved":
+				return fmt.Sprintf("Pre-delivery RDD guard: lineage %q is still in state %q. Complete or acknowledge the review via `gentle_review` (or disable RDD for this clone with `gentle-ai review mode disable --scope clone`) before pushing or opening a PR.", statusDoc.Authority.LineageID, statusDoc.Authority.State)
+			}
+		}
+	}
+
+	var assessOut bytes.Buffer
+	assessArgs := []string{
+		"assess",
+		"--cwd=" + cwd,
+		fmt.Sprintf("--agent=%s", model.AgentAntigravity),
+		"--json",
+	}
+	if err := RunReview(assessArgs, &assessOut); err == nil {
+		var assessDoc struct {
+			Risk            string `json:"risk"`
+			ReviewDue       bool   `json:"review_due"`
+			ReviewDueReason string `json:"review_due_reason"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(assessOut.Bytes()), &assessDoc) == nil && assessDoc.ReviewDue {
+			return fmt.Sprintf("Pre-delivery RDD guard: pending changes require review (risk=%s, reason=%s). Run `gentle_review` before pushing or opening a PR, or disable RDD for this clone with `gentle-ai review mode disable --scope clone`.", assessDoc.Risk, assessDoc.ReviewDueReason)
 		}
 	}
 	return ""

@@ -1,0 +1,173 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func TestMCPServerInitializeAndListTools(t *testing.T) {
+	srv := newMCPServer("5.1.0-test")
+	input := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"ping"}`,
+	}, "\n") + "\n"
+
+	var out bytes.Buffer
+	if err := srv.serve(strings.NewReader(input), &out); err != nil {
+		t.Fatalf("serve() error = %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("got %d responses, want 3:\n%s", len(lines), out.String())
+	}
+
+	var initResp struct {
+		Result struct {
+			ProtocolVersion string `json:"protocolVersion"`
+			ServerInfo      struct {
+				Name    string `json:"name"`
+				Version string `json:"version"`
+			} `json:"serverInfo"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &initResp); err != nil {
+		t.Fatalf("decode initialize response: %v", err)
+	}
+	if initResp.Result.ProtocolVersion != "2025-03-26" || initResp.Result.ServerInfo.Name != mcpServerName {
+		t.Fatalf("unexpected initialize result: %+v", initResp.Result)
+	}
+
+	var listResp struct {
+		Result struct {
+			Tools []mcpToolDef `json:"tools"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &listResp); err != nil {
+		t.Fatalf("decode tools/list response: %v", err)
+	}
+	names := make([]string, 0, len(listResp.Result.Tools))
+	for _, tool := range listResp.Result.Tools {
+		names = append(names, tool.Name)
+	}
+	if strings.Join(names, ",") != "gentle_review,gentle_review_capture,gentle_review_capture_group" {
+		t.Fatalf("tools/list = %v, want gentle_review, gentle_review_capture, gentle_review_capture_group", names)
+	}
+}
+
+func TestMCPServerGentleReviewAndModeStatus(t *testing.T) {
+	var gotModeArgs, gotReviewArgs []string
+	srv := newMCPServer("5.1.0-test")
+	srv.runMode = func(args []string, stdout io.Writer) error {
+		gotModeArgs = append([]string(nil), args...)
+		_, _ = fmt.Fprintln(stdout, `{"enabled":true}`)
+		return nil
+	}
+	srv.runReview = func(args []string, stdout io.Writer) error {
+		gotReviewArgs = append([]string(nil), args...)
+		_, _ = fmt.Fprintln(stdout, `{"schema":"gentle-ai.review-assessment/v1","risk":"medium"}`)
+		return nil
+	}
+
+	res := srv.callTool("gentle_review", json.RawMessage(`{"operation":"mode-status","cwd":"/tmp/repo"}`))
+	if res.IsError || !strings.Contains(res.Content[0].Text, `"enabled":true`) {
+		t.Fatalf("mode-status result = %+v", res)
+	}
+	if strings.Join(gotModeArgs, " ") != "status --json --cwd /tmp/repo" {
+		t.Fatalf("mode args = %v", gotModeArgs)
+	}
+
+	res = srv.callTool("gentle_review", json.RawMessage(`{"operation":"assess","cwd":"/tmp/repo","escalate_item":2,"escalate_reason":"auth check"}`))
+	if res.IsError || !strings.Contains(res.Content[0].Text, `"risk":"medium"`) {
+		t.Fatalf("assess result = %+v", res)
+	}
+	joined := strings.Join(gotReviewArgs, " ")
+	for _, want := range []string{"assess", "--cwd=/tmp/repo", "--agent=antigravity", "--json", "--escalate-item=2", "--escalate-reason=auth check"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("assess args %q missing %q", joined, want)
+		}
+	}
+}
+
+func TestMCPServerCaptureGroupForecastAndConcurrentOrder(t *testing.T) {
+	srv := newMCPServer("5.1.0-test")
+	srv.reviewModel = func() string { return "claude-sonnet-5-5-high" }
+
+	forecast := srv.callTool("gentle_review_capture_group", json.RawMessage(`{
+		"cwd": "/tmp/repo",
+		"dry_run_forecast": true,
+		"slots": [
+			{"operation": "review.capture-result", "args": ["--lens=review-risk", "--order=0"]},
+			{"operation": "review.capture-result", "args": ["--lens=review-reliability", "--order=1"]}
+		]
+	}`))
+	if forecast.IsError {
+		t.Fatalf("forecast returned error: %+v", forecast)
+	}
+	if !strings.Contains(forecast.Content[0].Text, `"model_runs": 2`) || !strings.Contains(forecast.Content[0].Text, `"claude-sonnet-5-5-high"`) {
+		t.Fatalf("unexpected forecast output:\n%s", forecast.Content[0].Text)
+	}
+
+	var mu sync.Mutex
+	var calls int
+	srv.runReview = func(args []string, stdout io.Writer) error {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		lens := extractFlagValue(args, "--lens")
+		if lens == "review-reliability" {
+			_, _ = fmt.Fprintln(stdout, `{"schema":"gentle-ai.review-last-event-closure/v1","state":"approved"}`)
+			return nil
+		}
+		_, _ = fmt.Fprintf(stdout, `{"schema":"gentle-ai.review-result-artifact/v2","lens":%q}`, lens)
+		return nil
+	}
+
+	group := srv.callTool("gentle_review_capture_group", json.RawMessage(`{
+		"cwd": "/tmp/repo",
+		"slots": [
+			{"operation": "review.capture-result", "args": ["--lens=review-risk", "--order=0"]},
+			{"operation": "review.capture-result", "args": ["--lens=review-reliability", "--order=1"]}
+		]
+	}`))
+	if group.IsError {
+		t.Fatalf("capture group returned error: %+v", group)
+	}
+	if calls != 2 {
+		t.Fatalf("expected 2 capture invocations, got %d", calls)
+	}
+	var decoded struct {
+		Count   int `json:"count"`
+		Results []struct {
+			Lens string `json:"lens"`
+		} `json:"results"`
+		Closure struct {
+			State string `json:"state"`
+		} `json:"closure"`
+	}
+	if err := json.Unmarshal([]byte(group.Content[0].Text), &decoded); err != nil {
+		t.Fatalf("decode capture group output: %v", err)
+	}
+	if decoded.Count != 2 || decoded.Results[0].Lens != "review-risk" || decoded.Results[1].Lens != "review-reliability" {
+		t.Fatalf("provider order not preserved: %+v", decoded)
+	}
+	if decoded.Closure.State != "approved" {
+		t.Fatalf("closure state = %q, want approved", decoded.Closure.State)
+	}
+
+	srv.runReview = func(_ []string, stdout io.Writer) error {
+		_, _ = fmt.Fprintln(stdout, `{"schema":"gentle-ai.review-integration.failure/v2","code":"invalid_request"}`)
+		return errors.New("failed")
+	}
+	errRes := srv.callTool("gentle_review", json.RawMessage(`{"operation":"status","cwd":"/tmp/repo"}`))
+	if !errRes.IsError || !strings.Contains(errRes.Content[0].Text, `"invalid_request"`) {
+		t.Fatalf("expected error result with failure envelope, got %+v", errRes)
+	}
+}

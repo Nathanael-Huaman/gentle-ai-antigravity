@@ -46,6 +46,15 @@ func TestInstallAntigravityHooksIsIdempotentAndRemovable(t *testing.T) {
 		}
 	}
 
+	mcpPath := filepath.Join(AntigravityHooksPluginDir(home), "mcp_config.json")
+	mcpRaw, err := os.ReadFile(mcpPath)
+	if err != nil {
+		t.Fatalf("read mcp_config.json: %v", err)
+	}
+	if !strings.Contains(string(mcpRaw), `"gentle-ai-review"`) || !strings.Contains(string(mcpRaw), `"mcp-server"`) {
+		t.Errorf("mcp_config.json missing gentle-ai-review server: %s", string(mcpRaw))
+	}
+
 	second, err := InstallAntigravityHooks(home, adapter)
 	if err != nil || second.Changed {
 		t.Fatalf("second install = %+v, %v (want Changed=false)", second, err)

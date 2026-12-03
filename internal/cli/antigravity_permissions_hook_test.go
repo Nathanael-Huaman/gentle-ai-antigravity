@@ -68,3 +68,50 @@ func TestAntigravityPermissionsHook(t *testing.T) {
 		}
 	})
 }
+
+func TestAntigravityPermissionsHookPreDeliveryGuard(t *testing.T) {
+	orig := antigravityPreDeliveryChecker
+	t.Cleanup(func() { antigravityPreDeliveryChecker = orig })
+
+	var checkedCwd string
+	antigravityPreDeliveryChecker = func(cwd string) string {
+		checkedCwd = cwd
+		return "Pre-delivery RDD guard: pending review"
+	}
+
+	payload := antigravityPreToolUsePayload{Cwd: "/tmp/repo"}
+	payload.ToolCall.Name = "run_command"
+	payload.ToolCall.Args = map[string]any{"CommandLine": "git push origin main"}
+	got := evaluateAntigravityPreToolUse(payload, "/Users/tester")
+	if got.Decision != "deny" || !strings.Contains(got.Reason, "Pre-delivery RDD guard") {
+		t.Fatalf("git push decision = %+v, want deny", got)
+	}
+	if checkedCwd != "/tmp/repo" {
+		t.Fatalf("checkedCwd = %q, want /tmp/repo", checkedCwd)
+	}
+
+	payload.ToolCall.Args = map[string]any{"CommandLine": "git -C /tmp/other push origin main"}
+	got = evaluateAntigravityPreToolUse(payload, "/Users/tester")
+	if got.Decision != "deny" || checkedCwd != "/tmp/other" {
+		t.Fatalf("git -C push decision = %+v, checkedCwd = %q", got, checkedCwd)
+	}
+
+	payload.ToolCall.Args = map[string]any{"CommandLine": "gh pr create --title test"}
+	got = evaluateAntigravityPreToolUse(payload, "/Users/tester")
+	if got.Decision != "deny" {
+		t.Fatalf("gh pr create decision = %+v, want deny", got)
+	}
+
+	payload.ToolCall.Args = map[string]any{"CommandLine": "git push --dry-run origin main"}
+	got = evaluateAntigravityPreToolUse(payload, "/Users/tester")
+	if got.Decision != "allow" {
+		t.Fatalf("git push --dry-run decision = %+v, want allow", got)
+	}
+
+	t.Setenv("GENTLE_AI_SKIP_PRE_DELIVERY_GUARD", "1")
+	payload.ToolCall.Args = map[string]any{"CommandLine": "git push origin main"}
+	got = evaluateAntigravityPreToolUse(payload, "/Users/tester")
+	if got.Decision != "allow" {
+		t.Fatalf("skip env decision = %+v, want allow", got)
+	}
+}
