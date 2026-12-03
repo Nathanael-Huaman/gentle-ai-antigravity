@@ -197,3 +197,70 @@ func TestNewHandlerRejectsTrailingJSONTokensOnCommentPost(t *testing.T) {
 		}
 	}
 }
+
+func TestStudioEndpointsSystemStateAndUI(t *testing.T) {
+	repo := t.TempDir()
+	if _, err := Init(repo, "auth-card", "Auth Card"); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	h := NewHandler(repo)
+
+	// GET / returns the interactive Studio UI with bootstrap data.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / status=%d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, needle := range []string{"Gentle Design", "auth-card", "viewport-desktop", "viewport-tablet", "viewport-mobile", "/api/comments/", "/api/system", "/api/state"} {
+		if !strings.Contains(body, needle) {
+			t.Fatalf("GET / missing studio marker %q", needle)
+		}
+	}
+
+	// GET /api/system returns design/system.md content.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/system", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/system status=%d, want 200", rec.Code)
+	}
+	var sysDoc struct {
+		Exists  bool   `json:"exists"`
+		Content string `json:"content"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &sysDoc); err != nil || !sysDoc.Exists || !strings.Contains(sysDoc.Content, "Design System") {
+		t.Fatalf("unexpected /api/system response: %s (err=%v)", rec.Body.String(), err)
+	}
+
+	// POST /api/system -> 405.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/system", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST /api/system status=%d, want 405", rec.Code)
+	}
+
+	// GET /api/state returns fingerprint that changes when prototype HTML changes.
+	readState := func() string {
+		r := httptest.NewRecorder()
+		h.ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/api/state", nil))
+		if r.Code != http.StatusOK {
+			t.Fatalf("GET /api/state status=%d, want 200", r.Code)
+		}
+		var st struct {
+			Fingerprint string      `json:"fingerprint"`
+			Prototypes  []Prototype `json:"prototypes"`
+		}
+		if err := json.Unmarshal(r.Body.Bytes(), &st); err != nil || st.Fingerprint == "" || len(st.Prototypes) != 1 {
+			t.Fatalf("unexpected /api/state response: %s (err=%v)", r.Body.String(), err)
+		}
+		return st.Fingerprint
+	}
+	fp1 := readState()
+	if err := os.WriteFile(filepath.Join(PrototypeDir(repo, "auth-card"), "index.html"), []byte("<h1>Updated</h1>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fp2 := readState()
+	if fp1 == fp2 {
+		t.Fatalf("expected /api/state fingerprint to change after editing index.html, stayed %q", fp1)
+	}
+}

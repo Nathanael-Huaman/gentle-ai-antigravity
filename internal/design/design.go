@@ -2,6 +2,8 @@ package design
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,6 +18,9 @@ import (
 	"strings"
 	"time"
 )
+
+//go:embed studio.html
+var studioHTMLTemplate string
 
 const (
 	maxCommentBodyBytes = 64 << 10 // 64 KiB
@@ -244,15 +249,57 @@ func NewHandler(repoDir string) http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		var b strings.Builder
-		b.WriteString("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Gentle Design Canvas</title></head><body><h1>Gentle Design Prototypes</h1><ul>")
-		for _, item := range items {
-			esc := html.EscapeString(item.Slug)
-			fmt.Fprintf(&b, `<li><a href="/p/%s/">%s</a> (%d comments)</li>`, esc, esc, item.CommentCount)
+		encoded, err := json.Marshal(items)
+		if err != nil {
+			http.Error(w, "encode prototypes failed", http.StatusInternalServerError)
+			return
 		}
-		b.WriteString("</ul></body></html>")
-		_, _ = io.WriteString(w, b.String())
+		safeJSON := strings.ReplaceAll(string(encoded), "</", `<\/`)
+		page := strings.Replace(studioHTMLTemplate, "__INITIAL_PROTOTYPES__", safeJSON, 1)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, page)
+	})
+
+	mux.HandleFunc("/api/system", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		sysPath := SystemDocPath(repoDir)
+		data, err := os.ReadFile(sysPath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				writeJSONResponse(w, http.StatusOK, map[string]any{
+					"exists":  false,
+					"path":    sysPath,
+					"content": "",
+				})
+				return
+			}
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSONResponse(w, http.StatusOK, map[string]any{
+			"exists":  true,
+			"path":    sysPath,
+			"content": string(data),
+		})
+	})
+
+	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		items, err := List(repoDir)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSONResponse(w, http.StatusOK, map[string]any{
+			"fingerprint": workspaceFingerprint(repoDir),
+			"prototypes":  items,
+		})
 	})
 
 	mux.HandleFunc("/api/prototypes", func(w http.ResponseWriter, r *http.Request) {
@@ -423,4 +470,30 @@ func newCommentID() string {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
 	return "c-" + hex.EncodeToString(b[:])
+}
+
+func workspaceFingerprint(repoDir string) string {
+	root := DesignRoot(repoDir)
+	h := sha256.New()
+	var entries []string
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, statErr := d.Info()
+		if statErr != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		entries = append(entries, fmt.Sprintf("%s:%d:%d", filepath.ToSlash(rel), info.Size(), info.ModTime().UnixNano()))
+		return nil
+	})
+	sort.Strings(entries)
+	for _, e := range entries {
+		_, _ = io.WriteString(h, e+"\n")
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gentle Design Studio</title>
+  <style>
+    :root {
+      --bg-canvas: #0f1115;
+      --bg-panel: #161920;
+      --bg-elevated: #1e222c;
+      --bg-hover: #252a36;
+      --border: #272c38;
+      --border-strong: #373e4f;
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+      --accent: #f59e0b;
+      --accent-soft: rgba(245, 158, 11, 0.14);
+      --accent-text: #fbbf24;
+      --danger: #f87171;
+      --success: #34d399;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    ::selection { background: var(--accent-soft); color: var(--text-primary); }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .studio {
+      display: grid;
+      grid-template-rows: 48px 1fr;
+      grid-template-columns: 232px 1fr 328px;
+      height: 100vh;
+    }
+
+    /* Top bar */
+    .topbar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      display: grid;
+      place-items: center;
+      color: var(--accent-text);
+    }
+
+    .crumb {
+      color: var(--text-secondary);
+      font-weight: 400;
+      margin-left: 4px;
+    }
+
+    .toolbar-center {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 2px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn[aria-pressed="true"] {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+
+    .width-readout {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      min-width: 48px;
+    }
+
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+
+    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn[aria-pressed="true"] {
+      background: var(--accent-soft);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: var(--accent-text);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #111827;
+      font-weight: 600;
+    }
+
+    .btn-primary:hover { background: #fbbf24; border-color: #fbbf24; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .live-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      padding: 0 6px;
+    }
+
+    .live-dot::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    /* Left sidebar */
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .count-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+    }
+
+    .proto-list {
+      list-style: none;
+      margin: 0;
+      padding: 8px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .proto-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      color: var(--text-secondary);
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .proto-item:hover { background: var(--bg-elevated); color: var(--text-primary); }
+    .proto-item[aria-current="page"] {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .proto-slug {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Center canvas */
+    .canvas-stage {
+      background: var(--bg-canvas);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 18px;
+      overflow: auto;
+      position: relative;
+      min-width: 0;
+    }
+
+    .inspect-banner {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-soft);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: var(--accent-text);
+      font-size: 12px;
+    }
+
+    .inspect-banner.active { display: inline-flex; }
+
+    .frame-shell {
+      width: 100%;
+      height: 100%;
+      min-height: 480px;
+      background: #ffffff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .frame-shell[data-viewport="tablet"] { width: 768px; max-width: 100%; }
+    .frame-shell[data-viewport="mobile"] { width: 390px; max-width: 100%; }
+
+    #preview-frame {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: #ffffff;
+    }
+
+    .empty-stage {
+      max-width: 440px;
+      margin: auto;
+      padding: 28px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      text-align: left;
+    }
+
+    .empty-stage h2 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .empty-stage p {
+      margin: 0 0 14px;
+      color: var(--text-secondary);
+    }
+
+    .code-snippet {
+      display: block;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent-text);
+      overflow-x: auto;
+    }
+
+    /* Right panel */
+    .inspector {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      padding: 11px 12px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .tab-btn:hover { color: var(--text-primary); }
+    .tab-btn[aria-selected="true"] {
+      color: var(--text-primary);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .tab-pane.active { display: flex; }
+
+    .comments-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .comment-item {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .comment-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .comment-author {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .selector-tag {
+      display: inline-block;
+      margin-bottom: 6px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      border: none;
+      cursor: pointer;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .comment-body {
+      margin: 0;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .composer {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg-panel);
+    }
+
+    .composer-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-size: 12px;
+    }
+
+    .field::placeholder { color: var(--text-muted); }
+    .field-mono { font-family: var(--font-mono); }
+
+    textarea.field {
+      resize: vertical;
+      min-height: 68px;
+    }
+
+    .composer-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .form-error {
+      font-size: 11px;
+      color: var(--danger);
+      min-height: 16px;
+    }
+
+    .system-content {
+      padding: 14px;
+      overflow-y: auto;
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      color: var(--text-primary);
+      margin: 0;
+    }
+
+    .muted-empty {
+      color: var(--text-secondary);
+      padding: 16px 8px;
+      text-align: center;
+      font-size: 12px;
+    }
+
+    @media (max-width: 1024px) {
+      .studio {
+        grid-template-columns: 200px 1fr 280px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+            <path d="M3 9h18"></path>
+            <path d="M9 21V9"></path>
+          </svg>
+        </span>
+        <span>Gentle Design</span>
+        <span id="active-crumb" class="crumb"></span>
+      </div>
+
+      <div class="toolbar-center">
+        <div class="segmented" role="group" aria-label="Viewport size">
+          <button id="viewport-desktop" class="seg-btn" type="button" data-vp="desktop" aria-pressed="true" title="Desktop viewport">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg>
+            Desktop
+          </button>
+          <button id="viewport-tablet" class="seg-btn" type="button" data-vp="tablet" aria-pressed="false" title="Tablet viewport (768px)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><path d="M12 18h.01"></path></svg>
+            Tablet
+          </button>
+          <button id="viewport-mobile" class="seg-btn" type="button" data-vp="mobile" aria-pressed="false" title="Mobile viewport (390px)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"></rect><path d="M12 18h.01"></path></svg>
+            Mobile
+          </button>
+        </div>
+        <span id="width-readout" class="width-readout">100%</span>
+        <button id="inspect-toggle" class="btn" type="button" aria-pressed="false" title="Click any element in the prototype to attach a comment">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v3M12 18v3M3 12h3M18 12h3"></path></svg>
+          Inspect
+        </button>
+      </div>
+
+      <div class="toolbar-right">
+        <span class="live-dot" title="Auto-reloads when files under design/ change">Live</span>
+        <button id="reload-btn" class="btn" type="button" title="Reload active prototype">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>
+          Reload
+        </button>
+        <a id="raw-link" class="btn" href="#" target="_blank" rel="noopener" title="Open prototype in new tab">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path></svg>
+          Raw
+        </a>
+      </div>
+    </header>
+
+    <aside class="sidebar" aria-label="Prototypes">
+      <div class="panel-header">
+        <span>Prototypes</span>
+        <span id="proto-count" class="count-pill">0</span>
+      </div>
+      <ul id="proto-list" class="proto-list"></ul>
+    </aside>
+
+    <main class="canvas-stage">
+      <div id="inspect-banner" class="inspect-banner">
+        Inspect mode active — click any element inside the preview to capture its CSS selector.
+      </div>
+      <div id="frame-shell" class="frame-shell" data-viewport="desktop" hidden>
+        <iframe id="preview-frame" title="Design prototype preview"></iframe>
+      </div>
+      <div id="empty-stage" class="empty-stage" hidden>
+        <h2>No prototypes in design/ yet</h2>
+        <p>Create your first prototype from the CLI or via the <code>gentle_design</code> MCP tool, and it will appear here automatically.</p>
+        <code class="code-snippet">gentle-ai design init landing-v1 --title "Landing V1"</code>
+      </div>
+    </main>
+
+    <aside class="inspector" aria-label="Comments and Design System">
+      <div class="tabs" role="tablist">
+        <button id="tab-comments" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="pane-comments">
+          Comments <span id="comment-count" class="count-pill">0</span>
+        </button>
+        <button id="tab-system" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="pane-system">
+          System
+        </button>
+      </div>
+
+      <section id="pane-comments" class="tab-pane active" role="tabpanel">
+        <div id="comments-list" class="comments-list"></div>
+        <form id="comment-form" class="composer">
+          <div class="composer-row">
+            <input id="input-selector" class="field field-mono" type="text" placeholder="CSS selector (optional)" />
+            <input id="input-author" class="field" type="text" placeholder="Author (optional)" />
+          </div>
+          <textarea id="input-body" class="field" placeholder="Add design feedback for this prototype..." required></textarea>
+          <div class="composer-actions">
+            <span id="form-error" class="form-error" role="alert"></span>
+            <button id="submit-comment" class="btn btn-primary" type="submit">Post comment</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="pane-system" class="tab-pane" role="tabpanel">
+        <pre id="system-content" class="system-content">Loading design/system.md...</pre>
+      </section>
+    </aside>
+  </div>
+
+  <script id="initial-prototypes" type="application/json">__INITIAL_PROTOTYPES__</script>
+  <script>
+    (function () {
+      const state = {
+        prototypes: [],
+        activeSlug: null,
+        viewport: "desktop",
+        inspect: false,
+        fingerprint: "",
+        comments: [],
+      };
+
+      const el = {
+        protoList: document.getElementById("proto-list"),
+        protoCount: document.getElementById("proto-count"),
+        activeCrumb: document.getElementById("active-crumb"),
+        frameShell: document.getElementById("frame-shell"),
+        previewFrame: document.getElementById("preview-frame"),
+        emptyStage: document.getElementById("empty-stage"),
+        rawLink: document.getElementById("raw-link"),
+        widthReadout: document.getElementById("width-readout"),
+        inspectToggle: document.getElementById("inspect-toggle"),
+        inspectBanner: document.getElementById("inspect-banner"),
+        reloadBtn: document.getElementById("reload-btn"),
+        commentsList: document.getElementById("comments-list"),
+        commentCount: document.getElementById("comment-count"),
+        commentForm: document.getElementById("comment-form"),
+        inputSelector: document.getElementById("input-selector"),
+        inputAuthor: document.getElementById("input-author"),
+        inputBody: document.getElementById("input-body"),
+        submitComment: document.getElementById("submit-comment"),
+        formError: document.getElementById("form-error"),
+        tabComments: document.getElementById("tab-comments"),
+        tabSystem: document.getElementById("tab-system"),
+        paneComments: document.getElementById("pane-comments"),
+        paneSystem: document.getElementById("pane-system"),
+        systemContent: document.getElementById("system-content"),
+      };
+
+      function loadBootstrap() {
+        try {
+          const raw = document.getElementById("initial-prototypes").textContent;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            state.prototypes = parsed;
+          }
+        } catch (_) {}
+      }
+
+      function renderPrototypes() {
+        el.protoCount.textContent = String(state.prototypes.length);
+        el.protoList.innerHTML = "";
+        if (state.prototypes.length === 0) {
+          const li = document.createElement("li");
+          li.className = "muted-empty";
+          li.textContent = "No prototypes found.";
+          el.protoList.appendChild(li);
+          el.frameShell.hidden = true;
+          el.emptyStage.hidden = false;
+          el.activeCrumb.textContent = "";
+          el.rawLink.setAttribute("href", "#");
+          el.commentsList.innerHTML = '<div class="muted-empty">Create a prototype to start commenting.</div>';
+          el.commentCount.textContent = "0";
+          el.submitComment.disabled = true;
+          return;
+        }
+
+        el.emptyStage.hidden = true;
+        el.frameShell.hidden = false;
+        el.submitComment.disabled = false;
+
+        if (!state.activeSlug || !state.prototypes.some((p) => p.slug === state.activeSlug)) {
+          const hashSlug = location.hash.replace(/^#/, "");
+          const match = state.prototypes.find((p) => p.slug === hashSlug);
+          state.activeSlug = match ? match.slug : state.prototypes[0].slug;
+        }
+
+        for (const proto of state.prototypes) {
+          const li = document.createElement("li");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "proto-item";
+          if (proto.slug === state.activeSlug) {
+            btn.setAttribute("aria-current", "page");
+          }
+          const slugSpan = document.createElement("span");
+          slugSpan.className = "proto-slug";
+          slugSpan.textContent = proto.slug;
+          const pill = document.createElement("span");
+          pill.className = "count-pill";
+          pill.textContent = String(proto.comment_count || 0);
+          btn.append(slugSpan, pill);
+          btn.addEventListener("click", () => selectPrototype(proto.slug, true));
+          li.appendChild(btn);
+          el.protoList.appendChild(li);
+        }
+      }
+
+      function selectPrototype(slug, forceReload) {
+        const changed = state.activeSlug !== slug;
+        state.activeSlug = slug;
+        if (location.hash !== "#" + slug) {
+          history.replaceState(null, "", "#" + slug);
+        }
+        el.activeCrumb.textContent = "/ " + slug;
+        const url = "/p/" + encodeURIComponent(slug) + "/";
+        el.rawLink.setAttribute("href", url);
+        if (changed || forceReload || !el.previewFrame.src) {
+          el.previewFrame.src = url + "?t=" + Date.now();
+        }
+        renderPrototypes();
+        fetchComments(slug);
+      }
+
+      async function fetchComments(slug) {
+        if (!slug) return;
+        try {
+          const resp = await fetch("/api/comments/" + encodeURIComponent(slug));
+          if (!resp.ok) return;
+          const items = await resp.json();
+          state.comments = Array.isArray(items) ? items : [];
+          renderComments();
+        } catch (_) {}
+      }
+
+      function renderComments() {
+        el.commentCount.textContent = String(state.comments.length);
+        el.commentsList.innerHTML = "";
+        if (state.comments.length === 0) {
+          el.commentsList.innerHTML = '<div class="muted-empty">No comments yet. Use Inspect or write feedback below.</div>';
+          return;
+        }
+        for (const c of state.comments) {
+          const card = document.createElement("article");
+          card.className = "comment-item";
+
+          const meta = document.createElement("div");
+          meta.className = "comment-meta";
+          const author = document.createElement("span");
+          author.className = "comment-author";
+          author.textContent = c.author || "reviewer";
+          const ts = document.createElement("span");
+          ts.textContent = c.created_at ? c.created_at.replace("T", " ").replace("Z", " UTC") : "";
+          meta.append(author, ts);
+          card.appendChild(meta);
+
+          if (c.selector) {
+            const selBtn = document.createElement("button");
+            selBtn.type = "button";
+            selBtn.className = "selector-tag";
+            selBtn.textContent = c.selector;
+            selBtn.title = "Highlight element in preview";
+            selBtn.addEventListener("click", () => highlightSelectorInIframe(c.selector));
+            card.appendChild(selBtn);
+          }
+
+          const body = document.createElement("p");
+          body.className = "comment-body";
+          body.textContent = c.body;
+          card.appendChild(body);
+          el.commentsList.appendChild(card);
+        }
+      }
+
+      async function fetchSystem() {
+        try {
+          const resp = await fetch("/api/system");
+          if (!resp.ok) return;
+          const data = await resp.json();
+          el.systemContent.textContent = data.exists ? data.content : "design/system.md does not exist yet.";
+        } catch (_) {
+          el.systemContent.textContent = "Unable to load design/system.md.";
+        }
+      }
+
+      function buildSelector(node) {
+        if (!node || node.nodeType !== 1) return "";
+        if (node.id) return "#" + CSS.escape(node.id);
+        const tag = node.tagName.toLowerCase();
+        const classes = Array.from(node.classList || []).slice(0, 2).map((c) => "." + CSS.escape(c)).join("");
+        if (classes) return tag + classes;
+        return tag;
+      }
+
+      function highlightSelectorInIframe(selector) {
+        try {
+          const doc = el.previewFrame.contentDocument;
+          if (!doc) return;
+          const target = doc.querySelector(selector);
+          if (!target) return;
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          const prevOutline = target.style.outline;
+          const prevOffset = target.style.outlineOffset;
+          target.style.outline = "2px solid #f59e0b";
+          target.style.outlineOffset = "2px";
+          setTimeout(() => {
+            target.style.outline = prevOutline;
+            target.style.outlineOffset = prevOffset;
+          }, 1400);
+        } catch (_) {}
+      }
+
+      function attachIframeInspector() {
+        try {
+          const doc = el.previewFrame.contentDocument;
+          if (!doc) return;
+          let hovered = null;
+          let prevOutline = "";
+
+          const clearHover = () => {
+            if (hovered) {
+              hovered.style.outline = prevOutline;
+              hovered = null;
+            }
+          };
+
+          doc.addEventListener("mouseover", (ev) => {
+            if (!state.inspect) return;
+            clearHover();
+            hovered = ev.target;
+            prevOutline = hovered.style.outline;
+            hovered.style.outline = "2px solid #f59e0b";
+          }, true);
+
+          doc.addEventListener("mouseout", () => {
+            if (!state.inspect) return;
+            clearHover();
+          }, true);
+
+          doc.addEventListener("click", (ev) => {
+            if (!state.inspect) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            clearHover();
+            const sel = buildSelector(ev.target);
+            el.inputSelector.value = sel;
+            setInspectMode(false);
+            switchTab("comments");
+            el.inputBody.focus();
+          }, true);
+        } catch (_) {}
+      }
+
+      function setViewport(vp) {
+        state.viewport = vp;
+        el.frameShell.setAttribute("data-viewport", vp);
+        const labels = { desktop: "100%", tablet: "768px", mobile: "390px" };
+        el.widthReadout.textContent = labels[vp] || "100%";
+        document.querySelectorAll(".seg-btn").forEach((b) => {
+          b.setAttribute("aria-pressed", String(b.getAttribute("data-vp") === vp));
+        });
+      }
+
+      function setInspectMode(on) {
+        state.inspect = on;
+        el.inspectToggle.setAttribute("aria-pressed", String(on));
+        el.inspectBanner.classList.toggle("active", on);
+      }
+
+      function switchTab(name) {
+        const isComments = name === "comments";
+        el.tabComments.setAttribute("aria-selected", String(isComments));
+        el.tabSystem.setAttribute("aria-selected", String(!isComments));
+        el.paneComments.classList.toggle("active", isComments);
+        el.paneSystem.classList.toggle("active", !isComments);
+        if (!isComments) fetchSystem();
+      }
+
+      el.previewFrame.addEventListener("load", attachIframeInspector);
+      document.querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => setViewport(btn.getAttribute("data-vp")));
+      });
+      el.inspectToggle.addEventListener("click", () => setInspectMode(!state.inspect));
+      el.reloadBtn.addEventListener("click", () => {
+        if (state.activeSlug) selectPrototype(state.activeSlug, true);
+      });
+      el.tabComments.addEventListener("click", () => switchTab("comments"));
+      el.tabSystem.addEventListener("click", () => switchTab("system"));
+
+      el.commentForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        if (!state.activeSlug) return;
+        const body = el.inputBody.value.trim();
+        if (!body) {
+          el.formError.textContent = "Comment body is required.";
+          return;
+        }
+        el.formError.textContent = "";
+        el.submitComment.disabled = true;
+        try {
+          const resp = await fetch("/api/comments/" + encodeURIComponent(state.activeSlug), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              author: el.inputAuthor.value.trim(),
+              selector: el.inputSelector.value.trim(),
+              body,
+            }),
+          });
+          if (!resp.ok) {
+            el.formError.textContent = (await resp.text()) || "Failed to post comment.";
+          } else {
+            el.inputBody.value = "";
+            el.inputSelector.value = "";
+            await pollState(false);
+            await fetchComments(state.activeSlug);
+          }
+        } catch (err) {
+          el.formError.textContent = "Network error while saving comment.";
+        } finally {
+          el.submitComment.disabled = false;
+        }
+      });
+
+      async function pollState(reloadFrameOnChange) {
+        try {
+          const resp = await fetch("/api/state");
+          if (!resp.ok) return;
+          const data = await resp.json();
+          const changed = state.fingerprint !== "" && data.fingerprint !== state.fingerprint;
+          state.fingerprint = data.fingerprint || "";
+          state.prototypes = Array.isArray(data.prototypes) ? data.prototypes : [];
+          renderPrototypes();
+          if (changed && state.activeSlug) {
+            if (reloadFrameOnChange) {
+              el.previewFrame.src = "/p/" + encodeURIComponent(state.activeSlug) + "/?t=" + Date.now();
+            }
+            fetchComments(state.activeSlug);
+            if (el.paneSystem.classList.contains("active")) fetchSystem();
+          }
+        } catch (_) {}
+      }
+
+      loadBootstrap();
+      renderPrototypes();
+      if (state.activeSlug) {
+        selectPrototype(state.activeSlug, true);
+      }
+      fetchSystem();
+      pollState(false);
+      setInterval(() => pollState(true), 1500);
+    })();
+  </script>
+</body>
+</html>
