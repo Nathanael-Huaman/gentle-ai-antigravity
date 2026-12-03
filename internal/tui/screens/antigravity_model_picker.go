@@ -20,9 +20,9 @@ const (
 
 var antigravityPresetDescriptions = map[AntigravityModelPreset]string{
 	AntigravityPresetInherit:     "Subagents use the session model (agy default)",
-	AntigravityPresetPerformance: "pro tier for Judgment Day judges and the fix agent",
-	AntigravityPresetEconomy:     "flash judges and a flash_lite fix agent",
-	AntigravityPresetCustom:      "Pick the agy tier for each Judgment Day role individually",
+	AntigravityPresetPerformance: "pro tier for Judgment Day and RDD reviewers and the fix agent",
+	AntigravityPresetEconomy:     "flash Judgment Day/RDD reviewers and a flash_lite fix agent",
+	AntigravityPresetCustom:      "Pick the agy tier for each Judgment Day and RDD role individually",
 }
 
 var antigravityPresetOrder = []AntigravityModelPreset{

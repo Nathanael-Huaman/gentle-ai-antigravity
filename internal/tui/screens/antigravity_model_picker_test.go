@@ -36,13 +36,10 @@ func TestHandleAntigravityModelPickerNavCustomCyclesTiers(t *testing.T) {
 		t.Fatalf("custom preset must open role rows without confirming: %+v", state)
 	}
 	out := RenderAntigravityModelPicker(state, 0)
-	for _, want := range []string{"JD Judge A", "JD Judge B", "JD Fix Agent"} {
+	for _, want := range []string{"JD Judge A", "JD Judge B", "JD Fix Agent", "RDD Risk", "RDD Readability", "RDD Reliability", "RDD Resilience", "RDD Refuter"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing role %q in:\n%s", want, out)
 		}
-	}
-	if strings.Contains(out, "ODD") || strings.Contains(out, "RDD") {
-		t.Fatalf("Antigravity custom picker lists roles without native agents:\n%s", out)
 	}
 	for _, want := range []model.AntigravityModelTier{model.AntigravityModelFlashLite, model.AntigravityModelFlash, model.AntigravityModelPro, model.AntigravityModelInherit} {
 		HandleAntigravityModelPickerNav("enter", &state, 0)

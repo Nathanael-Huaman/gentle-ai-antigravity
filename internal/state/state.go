@@ -78,6 +78,10 @@ type InstallState struct {
 	// model tier (inherit|flash_lite|flash|pro). Absent = every role inherits.
 	AntigravityModelAssignments map[string]string `json:"antigravity_model_assignments,omitempty"`
 
+	// AntigravityReviewModel optionally configures a specific agy CLI model
+	// slug (e.g. "gemini-4-hydrogen-medium") for headless RDD reviews.
+	AntigravityReviewModel string `json:"antigravity_review_model,omitempty"`
+
 	// CodexModelAssignments maps SDD phase names to a Codex reasoning_effort value
 	// (low|medium|high|xhigh). Persisted so that `gentle-ai sync` preserves the
 	// user's per-phase effort preset instead of falling back to Recommended.

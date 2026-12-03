@@ -2092,6 +2092,15 @@ func (s agentRoutingGuidanceStep) Run() error {
 	if s.changedFiles != nil && hooks.Changed {
 		*s.changedFiles = append(*s.changedFiles, hooks.Files...)
 	}
+	if adapter.Agent() == model.AgentAntigravity && s.scope != ScopeWorkspace {
+		agyHooks, err := agenthooks.InstallAntigravityHooks(s.homeDir, adapter)
+		if err != nil {
+			return fmt.Errorf("install Antigravity hooks for %q: %w", s.agent, err)
+		}
+		if s.changedFiles != nil && agyHooks.Changed {
+			*s.changedFiles = append(*s.changedFiles, agyHooks.Files...)
+		}
+	}
 	return s.applyGuidance(adapter, options)
 }
 
@@ -4210,6 +4219,11 @@ func installBackupTargets(homeDir, workspaceDir string, scope InstallScope, sele
 		// components. Snapshot the same scoped settings their writer uses.
 		if adapter.Agent() == model.AgentClaudeCode {
 			if path := adapter.SettingsPath(ResolveAgentConfigDir(scope, homeDir, workspaceDir)); path != "" {
+				paths[path] = struct{}{}
+			}
+		}
+		if adapter.Agent() == model.AgentAntigravity && scope != ScopeWorkspace {
+			for _, path := range agenthooks.AntigravityHooksPluginAssetPaths(homeDir) {
 				paths[path] = struct{}{}
 			}
 		}

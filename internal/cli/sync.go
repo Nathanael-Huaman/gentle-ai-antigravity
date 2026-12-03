@@ -21,6 +21,7 @@ import (
 	opencodeagent "github.com/gentleman-programming/gentle-ai/v5/internal/agents/opencode"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
@@ -837,6 +838,11 @@ func syncBackupTargetsScoped(homeDir, workspaceDir string, scope InstallScope, s
 		// optional components were selected. A workspace sync installs none.
 		if adapter.Agent() == model.AgentClaudeCode && !workspace {
 			if path := adapter.SettingsPath(homeDir); path != "" {
+				paths[path] = struct{}{}
+			}
+		}
+		if adapter.Agent() == model.AgentAntigravity && !workspace {
+			for _, path := range agenthooks.AntigravityHooksPluginAssetPaths(homeDir) {
 				paths[path] = struct{}{}
 			}
 		}

@@ -27,7 +27,7 @@ func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (re
 	if err != nil {
 		return nil, err
 	}
-	if agent != model.AgentClaudeCode && agent != model.AgentCodex {
+	if agent != model.AgentClaudeCode && agent != model.AgentCodex && agent != model.AgentAntigravity {
 		return adapter, nil
 	}
 	key := ""
@@ -54,7 +54,25 @@ func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (re
 	if codex, ok := adapter.(*reviewerprovider.CodexAdapter); ok {
 		codex.Model = savedCodexReviewModel(key)
 	}
+	if agy, ok := adapter.(*reviewerprovider.AntigravityAdapter); ok {
+		agy.Model = savedAntigravityReviewModel()
+	}
 	return adapter, nil
+}
+
+func savedAntigravityReviewModel() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	installed, err := state.Read(home)
+	if err != nil {
+		return ""
+	}
+	if model.ValidAntigravityReviewModel(installed.AntigravityReviewModel) {
+		return installed.AntigravityReviewModel
+	}
+	return ""
 }
 
 // savedCodexReviewModel uses only explicit, syntactically valid role assignments.

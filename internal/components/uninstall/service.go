@@ -19,6 +19,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/assets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/backup"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agentguidance"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/agenthooks"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/antigravityrules"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/communitytool"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
@@ -564,6 +565,19 @@ func (s *Service) buildPlan(agentIDs []model.AgentID, componentIDs []model.Compo
 	}
 	if retireLegacyAntigravity {
 		backupTargets[antigravityrules.LegacyPromptPath(s.homeDir)] = struct{}{}
+		for _, path := range agenthooks.AntigravityHooksPluginAssetPaths(s.homeDir) {
+			backupTargets[path] = struct{}{}
+			op := operation{
+				typeID: opRemoveFile,
+				path:   path,
+				agents: []model.AgentID{model.AgentAntigravity},
+				apply: func(targetPath string) (bool, bool, error) {
+					removed, err := agenthooks.RemoveManagedAntigravityHooksPluginAsset(targetPath)
+					return removed, false, err
+				},
+			}
+			operationsByKey[operationKey(op)] = op
+		}
 	}
 	geminiModules := slices.Contains(agentIDs, model.AgentGeminiCLI)
 	if geminiModules || retireLegacyAntigravity {

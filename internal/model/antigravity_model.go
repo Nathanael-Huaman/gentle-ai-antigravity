@@ -11,8 +11,17 @@ const (
 )
 
 // AntigravityModelRoles are the roles with a native agy agent whose `model:`
-// frontmatter Gentle AI renders. Antigravity has no RDD review agents.
-var AntigravityModelRoles = []string{"jd-judge-a", "jd-judge-b", "jd-fix-agent"}
+// frontmatter Gentle AI renders (Judgment Day + RDD reviewers).
+var AntigravityModelRoles = []string{
+	"jd-judge-a",
+	"jd-judge-b",
+	"jd-fix-agent",
+	"risk",
+	"readability",
+	"reliability",
+	"resilience",
+	"refuter",
+}
 
 // Valid reports whether the tier is one agy accepts in agent frontmatter.
 func (t AntigravityModelTier) Valid() bool {
@@ -66,8 +75,17 @@ func AntigravityModelPresetEconomy() map[string]AntigravityModelTier {
 	return antigravityModelPreset(AntigravityModelFlash, AntigravityModelFlashLite)
 }
 
-func antigravityModelPreset(judges, fix AntigravityModelTier) map[string]AntigravityModelTier {
-	return map[string]AntigravityModelTier{"jd-judge-a": judges, "jd-judge-b": judges, "jd-fix-agent": fix}
+func antigravityModelPreset(reviewers, fix AntigravityModelTier) map[string]AntigravityModelTier {
+	return map[string]AntigravityModelTier{
+		"jd-judge-a":   reviewers,
+		"jd-judge-b":   reviewers,
+		"jd-fix-agent": fix,
+		"risk":         reviewers,
+		"readability":  reviewers,
+		"reliability":  reviewers,
+		"resilience":   reviewers,
+		"refuter":      reviewers,
+	}
 }
 
 // AntigravityModelTiersToStrings converts tiers for state.json.

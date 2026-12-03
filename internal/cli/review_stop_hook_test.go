@@ -374,6 +374,49 @@ func TestReviewStopHookRequiresSupportedAgent(t *testing.T) {
 	}
 }
 
+func TestReviewStopHookAntigravityCamelCaseAndContinue(t *testing.T) {
+	home := reviewModeHome(t)
+	repo := initReviewCLIRepo(t)
+	enableReviewStopHookRDD(t, repo)
+
+	// SessionStart emits {} and records baseline.
+	startPayload := `{"conversationId":"conv-agy-1","cwd":` + fmt.Sprintf("%q", repo) + `,"hookEventName":"SessionStart"}`
+	var startOut, startErr bytes.Buffer
+	if err := runReviewStopHook([]string{"--agent", "antigravity"}, strings.NewReader(startPayload), &startOut, &startErr); err != nil {
+		t.Fatalf("SessionStart antigravity error = %v, stderr=%s", err, startErr.String())
+	}
+	if strings.TrimSpace(startOut.String()) != "{}" {
+		t.Fatalf("antigravity SessionStart stdout = %q, want {}", startOut.String())
+	}
+
+	stageReviewStopHookCandidate(t, repo)
+
+	// Stop with continuationActive=true stays silent with {}.
+	contPayload := `{"conversationId":"conv-agy-1","cwd":` + fmt.Sprintf("%q", repo) + `,"hookEventName":"Stop","continuationActive":true}`
+	var contOut bytes.Buffer
+	if err := runReviewStopHook([]string{"--agent", "antigravity"}, strings.NewReader(contPayload), &contOut, &startErr); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(contOut.String()) != "{}" {
+		t.Fatalf("continuationActive stdout = %q, want {}", contOut.String())
+	}
+
+	// Stop without continuationActive emits decision="continue".
+	stopPayload := `{"conversationId":"conv-agy-1","cwd":` + fmt.Sprintf("%q", repo) + `,"hookEventName":"Stop","continuationActive":false}`
+	var stopOut bytes.Buffer
+	if err := runReviewStopHook([]string{"--agent", "antigravity"}, strings.NewReader(stopPayload), &stopOut, &startErr); err != nil {
+		t.Fatal(err)
+	}
+	var out reviewStopHookOutput
+	if err := json.Unmarshal(stopOut.Bytes(), &out); err != nil {
+		t.Fatalf("decode stop output %q: %v", stopOut.String(), err)
+	}
+	if out.Decision != "continue" || out.Schema != "" || !strings.Contains(out.Reason, "--agent antigravity") {
+		t.Fatalf("antigravity Stop output = %#v, want decision=continue with --agent antigravity", out)
+	}
+	_ = home
+}
+
 func TestReviewStopHookSessionStartWritesBaselineSilently(t *testing.T) {
 	home := reviewModeHome(t)
 	repo := initReviewCLIRepo(t)

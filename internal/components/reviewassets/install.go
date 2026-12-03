@@ -259,7 +259,11 @@ func renderNativeAgent(adapter agents.Adapter, name string, opts InstallOptions)
 	}
 	if amr, ok := adapter.(antigravityModelResolver); ok {
 		// A missing role keeps agy's default: the agent inherits the session model.
-		content = strings.ReplaceAll(content, "{{ANTIGRAVITY_MODEL}}", amr.AntigravityModelID(opts.AntigravityModelAssignments[phase]))
+		tier, found := opts.AntigravityModelAssignments[phase]
+		if !found && strings.HasPrefix(phase, "review-") {
+			tier = opts.AntigravityModelAssignments[strings.TrimPrefix(phase, "review-")]
+		}
+		content = strings.ReplaceAll(content, "{{ANTIGRAVITY_MODEL}}", amr.AntigravityModelID(tier))
 	}
 	if cmr, ok := adapter.(claudeModelResolver); ok {
 		assignment := model.ResolveClaudeAssignment(opts.ClaudeModelAssignments, opts.ClaudePhaseAssignments, phase)

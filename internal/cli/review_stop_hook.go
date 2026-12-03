@@ -41,18 +41,21 @@ var reviewStopHookSessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$
 // (including SessionStart's "source") are ignored by json.Unmarshal, never
 // rejected.
 type reviewStopHookPayload struct {
-	SessionID      string `json:"session_id"`
-	TranscriptPath string `json:"transcript_path"`
-	Cwd            string `json:"cwd"`
-	HookEventName  string `json:"hook_event_name"`
-	StopHookActive bool   `json:"stop_hook_active"`
+	SessionID          string `json:"session_id"`
+	ConversationID     string `json:"conversationId"`
+	TranscriptPath     string `json:"transcript_path"`
+	Cwd                string `json:"cwd"`
+	HookEventName      string `json:"hook_event_name"`
+	HookEventNameCamel string `json:"hookEventName"`
+	StopHookActive     bool   `json:"stop_hook_active"`
+	ContinuationActive bool   `json:"continuationActive"`
 }
 
 // reviewStopHookOutput is the sole reminder envelope printed to stdout.
 type reviewStopHookOutput struct {
-	Schema   string `json:"schema"`
+	Schema   string `json:"schema,omitempty"`
 	Decision string `json:"decision"`
-	Reason   string `json:"reason"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 // reviewStopHookReminderRecord is the per-session state: BaselineTargetIdentity
@@ -96,7 +99,7 @@ func RunReviewStopHook(args []string, stdout io.Writer) error {
 func runReviewStopHook(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	flags := newReviewFlagSet("review stop-hook", stderr,
 		"Read one Claude Code hook payload from stdin (SessionStart or Stop). On SessionStart, record the repository's current unreviewed-candidate identity as this session's baseline, with no output. On Stop, when receipt-driven development is enabled and the repository holds a candidate the session did not start with, print one reminder that routes the agent through the selectorless STATUS preflight before it reports completion. Every other case -- including an unrecognized hook_event_name -- is silent, and this command never runs review start itself.")
-	agent := flags.String("agent", "", "required; generated active runtime identity (only claude-code is accepted today)")
+	agent := flags.String("agent", "", "required; generated active runtime identity (claude-code or antigravity)")
 	cwdOverride := flags.String("cwd", "", "optional; overrides the hook payload's cwd")
 	if err := parseReviewFlags(flags, args); err != nil {
 		return err
@@ -109,9 +112,9 @@ func runReviewStopHook(args []string, stdin io.Reader, stdout, stderr io.Writer)
 		return reviewPreflightError(fmt.Errorf("unexpected review stop-hook argument %q", flags.Arg(0)))
 	}
 	runtimeAgent := strings.TrimSpace(*agent)
-	if runtimeAgent != "claude-code" {
-		// refusal:by-design operator-knowledge: only the caller can declare which runtime is executing, and only claude-code is wired to this hook today.
-		return reviewPreflightError(fmt.Errorf("review stop-hook requires --agent to be claude-code; got %q", runtimeAgent))
+	if runtimeAgent != "claude-code" && runtimeAgent != "antigravity" {
+		// refusal:by-design operator-knowledge: only the caller can declare which runtime is executing, and only claude-code or antigravity is wired to this hook today.
+		return reviewPreflightError(fmt.Errorf("review stop-hook requires --agent to be claude-code or antigravity; got %q", runtimeAgent))
 	}
 
 	raw, err := io.ReadAll(io.LimitReader(stdin, maxReviewStopHookPayloadBytes))
@@ -121,6 +124,15 @@ func runReviewStopHook(args []string, stdin io.Reader, stdout, stderr io.Writer)
 	var payload reviewStopHookPayload
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return fmt.Errorf("review stop-hook: decode hook payload: %w", err)
+	}
+	if payload.SessionID == "" {
+		payload.SessionID = payload.ConversationID
+	}
+	if payload.HookEventName == "" {
+		payload.HookEventName = payload.HookEventNameCamel
+	}
+	if payload.ContinuationActive {
+		payload.StopHookActive = true
 	}
 
 	repo := strings.TrimSpace(*cwdOverride)
@@ -132,12 +144,23 @@ func runReviewStopHook(args []string, stdin io.Reader, stdout, stderr io.Writer)
 
 	switch payload.HookEventName {
 	case "SessionStart":
-		return runReviewStopHookSessionStart(ctx, payload.SessionID, repo, runtimeAgent)
+		if err := runReviewStopHookSessionStart(ctx, payload.SessionID, repo, runtimeAgent); err != nil {
+			return err
+		}
+		return writeAntigravityEmptyHookJSON(stdout, runtimeAgent)
 	case "Stop":
 		return runReviewStopHookStop(ctx, payload, repo, runtimeAgent, stdout)
 	default:
+		return writeAntigravityEmptyHookJSON(stdout, runtimeAgent)
+	}
+}
+
+func writeAntigravityEmptyHookJSON(stdout io.Writer, runtimeAgent string) error {
+	if runtimeAgent != "antigravity" {
 		return nil
 	}
+	_, err := fmt.Fprintln(stdout, "{}")
+	return err
 }
 
 // runReviewStopHookSessionStart records the repository's current
@@ -164,7 +187,7 @@ func runReviewStopHookSessionStart(ctx context.Context, sessionID, repo, runtime
 // -- that candidate predates the session, so this session did not produce it.
 func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, repo, runtimeAgent string, stdout io.Writer) error {
 	if payload.StopHookActive {
-		return nil
+		return writeAntigravityEmptyHookJSON(stdout, runtimeAgent)
 	}
 
 	root, targetIdentity, status, ok, err := reviewStopHookResolveTargetIdentity(ctx, repo, runtimeAgent)
@@ -172,18 +195,18 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 		return err
 	}
 	if !ok {
-		return nil
+		return writeAntigravityEmptyHookJSON(stdout, runtimeAgent)
 	}
 	if status.NextTransition == nil || status.NextTransition.Kind != reviewNextTransitionExecute ||
 		status.NextTransition.Execute == nil || status.NextTransition.Execute.Operation != "review.start" {
-		return nil
+		return writeAntigravityEmptyHookJSON(stdout, runtimeAgent)
 	}
 	// Only a review_due candidate earns a reminder (verify-always-rdd-high
 	// S2). The decision is reviewAssessDue's, read through `review assess`
 	// over the selectors the offered START carries (#4815); the hook computes
 	// no due rule of its own (the live-review exception below is separate).
 	if !reviewStopHookReviewDue(ctx, root, runtimeAgent, &status) {
-		return nil
+		return writeAntigravityEmptyHookJSON(stdout, runtimeAgent)
 	}
 
 	// Check first, persist after delivery below: recording before the write
@@ -199,7 +222,7 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 		}
 		if hadRecord && ((record.BaselineTargetIdentity != "" && record.BaselineTargetIdentity == targetIdentity) ||
 			(record.TargetIdentity != "" && record.TargetIdentity == targetIdentity)) {
-			return nil
+			return writeAntigravityEmptyHookJSON(stdout, runtimeAgent)
 		}
 		if marker, ok, merr := readReviewConsentStaleMarker(root); merr == nil && ok &&
 			time.Since(marker.LastRefusedAt) < reviewConsentStaleMarkerWindow {
@@ -214,7 +237,7 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 				if serr := recordReviewStopHookLastSeen(payload.SessionID, targetIdentity); serr != nil {
 					return serr
 				}
-				return nil
+				return writeAntigravityEmptyHookJSON(stdout, runtimeAgent)
 			}
 		}
 	}
@@ -223,6 +246,10 @@ func runReviewStopHookStop(ctx context.Context, payload reviewStopHookPayload, r
 		Schema:   reviewStopHookSchema,
 		Decision: "block",
 		Reason:   reviewStopHookReasonText(targetIdentity, root, runtimeAgent, status.NextTransition.Execute.Command),
+	}
+	if runtimeAgent == "antigravity" {
+		output.Schema = ""
+		output.Decision = "continue"
 	}
 	encoded, err := json.Marshal(output)
 	if err != nil {

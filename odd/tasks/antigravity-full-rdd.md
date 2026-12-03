@@ -40,8 +40,8 @@ Delivery Strategy: ask-on-risk | Test Runner: GOCACHE=/tmp/go-build-cache go tes
 - [x] **T1** (S1): Unlock `AgentAntigravity` in `model/rdd.go`, `capabilitymanifest`, `reviewerprovider/runtimes.go`, `capture_runtimes.go`, `review_transport_capability.go`, `consent-v3.schema.json`, and parity tests. Route: `inline` | Commit: slice-1
 - [x] **T2** (S2): Implement `AntigravityAdapter` (`reviewerprovider/antigravity_adapter.go`) + AST guard registration + `review_provider_runtime.go` wiring + unit tests. Route: `inline` | Commit: slice-1
 - [x] **T3** (S3, S4): Add `antigravity/agents/review-*.md`, extend `reviewassets` manifest/renderer + `review-ledger-contract.md`, verify `agentguidance` & `antigravityrules` budgets/tests. Route: `inline` | Commit: slice-1
-- [ ] **T4** (S5): Implement Antigravity hooks (`skill-registry`, `review stop-hook --agent antigravity` camelCase/continue, `PreToolUse` sensitive-path permissions hook, `gentle-ai-hooks` plugin installer/backup/uninstall) + tests. Route: `inline` | Commit: pending
-- [ ] **T5** (S6): Extend `AntigravityModelRoles` + TUI picker + optional `antigravity_review_model` wiring + tests. Route: `inline` | Commit: pending
+- [x] **T4** (S5): Implement Antigravity hooks (`skill-registry`, `review stop-hook --agent antigravity` camelCase/continue, `PreToolUse` sensitive-path permissions hook, `gentle-ai-hooks` plugin installer/backup/uninstall) + tests. Route: `inline` | Commit: slice-2
+- [x] **T5** (S6): Extend `AntigravityModelRoles` + TUI picker + optional `antigravity_review_model` wiring + tests. Route: `inline` | Commit: slice-2
 - [ ] **T6** (S1-S6): Full verification (`go test ./...`), independent verifier pass on high-risk diffs, build & install `gentle-ai` binary, and end-to-end `gentle-ai` + `agy` smoke test. Route: `delegated verifier + inline build` | Commit: pending
 
 ## Log
