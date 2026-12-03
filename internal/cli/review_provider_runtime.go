@@ -17,6 +17,10 @@ import (
 // can therefore never bypass the role registry that owns the schema, budget,
 // prompt, and immutable storage binding.
 func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (reviewerprovider.Adapter, error) {
+	return reviewProviderAdapterForRepo("", role, agent, lens...)
+}
+
+func reviewProviderAdapterForRepo(repoDir, role string, agent model.AgentID, lens ...string) (reviewerprovider.Adapter, error) {
 	contract, err := reviewProviderRoleContractFor(role)
 	if err != nil {
 		return nil, err
@@ -56,7 +60,7 @@ func reviewProviderAdapter(role string, agent model.AgentID, lens ...string) (re
 		codex.Model = savedCodexReviewModel(key)
 	}
 	if agy, ok := adapter.(*reviewerprovider.AntigravityAdapter); ok {
-		agy.Model = savedAntigravityReviewModelFor(key, "")
+		agy.Model = savedAntigravityReviewModelFor(key, repoDir)
 	}
 	return adapter, nil
 }

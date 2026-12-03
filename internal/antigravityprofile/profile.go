@@ -212,6 +212,15 @@ func ReadStore(homeDir string) (Store, bool, error) {
 	if st.Profiles == nil {
 		st.Profiles = map[string]Profile{}
 	}
+	for name, p := range st.Profiles {
+		if p.Name == "" {
+			p.Name = name
+		}
+		if err := p.Validate(); err != nil {
+			return Store{}, false, fmt.Errorf("validate antigravity profiles store %s: %w", path, err)
+		}
+		st.Profiles[name] = p
+	}
 	return st, true, nil
 }
 
@@ -285,6 +294,29 @@ func WriteRepoOverride(repoDir string, ov RepoOverride) error {
 	return writeJSONAtomic(RepoOverridePath(repoDir), ov)
 }
 
+// SetActiveRepo updates only the `profile` field of <repo>/.agents/gentle-ai/profile.json,
+// preserving any existing field overrides (persona, rigor, model_tiers, review_models).
+func SetActiveRepo(repoDir, name string) error {
+	trimmed := strings.TrimSpace(name)
+	if !ValidProfileName(trimmed) {
+		return fmt.Errorf("invalid profile name %q", name)
+	}
+	overridePath := RepoOverridePath(repoDir)
+	var ov RepoOverride
+	data, err := os.ReadFile(overridePath)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("read repo profile override %s: %w", overridePath, err)
+		}
+	} else {
+		if err := json.Unmarshal(data, &ov); err != nil {
+			return fmt.Errorf("parse repo profile override %s: %w", overridePath, err)
+		}
+	}
+	ov.Profile = trimmed
+	return WriteRepoOverride(repoDir, ov)
+}
+
 // List returns all profiles sorted by name plus the active profile name for (homeDir, repoDir).
 func List(homeDir, repoDir string) ([]Profile, string, error) {
 	st, _, err := ReadStore(homeDir)
@@ -303,9 +335,11 @@ func List(homeDir, repoDir string) ([]Profile, string, error) {
 	}
 	active := st.Active
 	if strings.TrimSpace(repoDir) != "" {
-		if resolved, rerr := Resolve(homeDir, repoDir); rerr == nil {
-			active = resolved.Profile.Name
+		resolved, rerr := Resolve(homeDir, repoDir)
+		if rerr != nil {
+			return nil, "", rerr
 		}
+		active = resolved.Profile.Name
 	}
 	return out, active, nil
 }

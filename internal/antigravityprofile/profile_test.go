@@ -178,3 +178,43 @@ func TestValidationRejectsInvalidProfilesAndCorruptFiles(t *testing.T) {
 		t.Fatalf("expected unknown repo profile error, got %v", err)
 	}
 }
+
+func TestListReturnsErrorOnCorruptRepoOverride(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	ovPath := RepoOverridePath(repo)
+	if err := os.MkdirAll(filepath.Dir(ovPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ovPath, []byte("{corrupt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := List(home, repo); err == nil {
+		t.Fatal("List() with corrupt repo override = nil error, want error")
+	}
+}
+
+func TestReadStoreRejectsInvalidHandEditedProfile(t *testing.T) {
+	home := t.TempDir()
+	stPath := GlobalStorePath(home)
+	if err := os.MkdirAll(filepath.Dir(stPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{
+		"schema": "gentle-ai.antigravity-profiles/v1",
+		"active": "hand-edited",
+		"profiles": {
+			"hand-edited": {
+				"name": "hand-edited",
+				"model_tiers": {"bogus_role": "ultra"},
+				"review_models": {"bogus_lens": "invalid slug!"}
+			}
+		}
+	}`
+	if err := os.WriteFile(stPath, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Resolve(home, ""); err == nil {
+		t.Fatal("Resolve() with invalid hand-edited global store = nil error, want error")
+	}
+}

@@ -113,3 +113,50 @@ func TestRunProfileValidationAndHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestRunProfileShowFlagEdgeCases(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	var out bytes.Buffer
+	if err := RunProfile([]string{"show", "-cwd", repo, "--json"}, &out); err != nil {
+		t.Fatalf("show -cwd <repo> --json failed: %v", err)
+	}
+	out.Reset()
+	if err := RunProfile([]string{"show", "default", "--cwd", repo, "--json"}, &out); err == nil {
+		t.Fatal("show default --cwd <repo> = nil error, want error rejecting ignored --cwd")
+	}
+}
+
+func TestRunProfileUseRejectsGlobalCwdAndPreservesRepoOverrides(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	var out bytes.Buffer
+	if err := RunProfile([]string{"use", "strict", "--scope", "global", "--cwd", repo}, &out); err == nil {
+		t.Fatal("use --scope global --cwd <repo> = nil error, want error")
+	}
+
+	if err := antigravityprofile.WriteRepoOverride(repo, antigravityprofile.RepoOverride{
+		Profile:      "default",
+		Persona:      "neutral",
+		ReviewModels: map[string]string{"risk": "gemini-2.5-pro"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := RunProfile([]string{"use", "strict", "--scope", "repo", "--cwd", repo}, &out); err != nil {
+		t.Fatalf("use strict --scope repo failed: %v", err)
+	}
+	resolved, err := antigravityprofile.Resolve(home, repo)
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+	if resolved.Profile.Name != "strict" || resolved.Profile.Persona != "neutral" || resolved.Profile.ReviewModels["risk"] != "gemini-2.5-pro" {
+		t.Fatalf("repo override fields were clobbered: %+v", resolved.Profile)
+	}
+}

@@ -191,3 +191,28 @@ func TestAntigravityReviewAdapterUsesActiveProfilePerLensModel(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewProviderAdapterAntigravityUsesRepoOverride(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	if err := antigravityprofile.WriteRepoOverride(repo, antigravityprofile.RepoOverride{
+		Profile:      "default",
+		ReviewModels: map[string]string{"risk": "gemini-2.5-pro"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := reviewProviderAdapterForRepo(repo, reviewProviderRoleLens, model.AgentAntigravity, "review-risk")
+	if err != nil {
+		t.Fatalf("reviewProviderAdapterForRepo() error = %v", err)
+	}
+	agy, ok := adapter.(*reviewerprovider.AntigravityAdapter)
+	if !ok {
+		t.Fatalf("adapter type = %T, want *reviewerprovider.AntigravityAdapter", adapter)
+	}
+	if agy.Model != "gemini-2.5-pro" {
+		t.Fatalf("agy.Model = %q, want %q from repo override", agy.Model, "gemini-2.5-pro")
+	}
+}

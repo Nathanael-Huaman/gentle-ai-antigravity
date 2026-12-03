@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/gentleman-programming/gentle-ai/v5/internal/antigravityprofile"
 )
 
 func TestMCPServerInitializeAndListTools(t *testing.T) {
@@ -309,5 +311,54 @@ func TestMCPServerGentleProfileAndCorrectionPlanNoAgentFlag(t *testing.T) {
 	}
 	if !strings.Contains(forecast.Content[0].Text, `"gemini-2.5-pro"`) || !strings.Contains(forecast.Content[0].Text, `"gemini-2.5-flash"`) {
 		t.Fatalf("expected per-lens models in forecast, got: %s", forecast.Content[0].Text)
+	}
+}
+
+func TestMCPServerGentleProfileRejectsFlagInjectionAndExtraFields(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	srv := newMCPServer("test")
+
+	for _, raw := range []string{
+		`{"operation":"show","name":"--cwd"}`,
+		`{"operation":"list","name":"unexpected"}`,
+		`{"operation":"list","unknown_field":true}`,
+		`{"operation":"show","name":"default","cwd":"/tmp/repo"}`,
+		`{"operation":"create","name":"ok","cwd":"/tmp/repo"}`,
+	} {
+		res := srv.callTool("gentle_profile", json.RawMessage(raw))
+		if !res.IsError {
+			t.Fatalf("gentle_profile(%s) succeeded unexpectedly: %s", raw, res.Content[0].Text)
+		}
+	}
+}
+
+func TestMCPServerDryRunForecastUsesRepoOverrideDefaultModel(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	if err := antigravityprofile.WriteRepoOverride(repo, antigravityprofile.RepoOverride{
+		Profile: "default",
+		ReviewModels: map[string]string{
+			"default":     "gemini-2.5-pro",
+			"readability": "gemini-2.5-flash",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := newMCPServer("test")
+	raw := fmt.Sprintf(`{"cwd":%q,"dry_run_forecast":true,"slots":[{"operation":"capture-result","args":["--lens","review-risk"]},{"operation":"capture-result","args":["--lens","review-readability"]}]}`, repo)
+	res := srv.callTool("gentle_review_capture_group", json.RawMessage(raw))
+	if res.IsError {
+		t.Fatalf("forecast failed: %s", res.Content[0].Text)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(res.Content[0].Text), &payload); err != nil {
+		t.Fatalf("unmarshal forecast: %v", err)
+	}
+	if payload["model"] != "gemini-2.5-pro" {
+		t.Fatalf("payload.model = %v, want %q from repo override", payload["model"], "gemini-2.5-pro")
 	}
 }

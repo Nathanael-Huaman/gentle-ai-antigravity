@@ -102,7 +102,7 @@ func runProfileShow(args []string, stdout io.Writer) error {
 	var nameArg string
 	flagArgs := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
-		if args[i] == "--cwd" && i+1 < len(args) {
+		if (args[i] == "--cwd" || args[i] == "-cwd") && i+1 < len(args) {
 			flagArgs = append(flagArgs, args[i], args[i+1])
 			i++
 			continue
@@ -126,6 +126,9 @@ func runProfileShow(args []string, stdout io.Writer) error {
 	fs.BoolVar(&asJSON, "json", false, "output JSON")
 	if err := fs.Parse(flagArgs); err != nil {
 		return fmt.Errorf("invalid `gentle-ai profile show` flags: %w", err)
+	}
+	if nameArg != "" && strings.TrimSpace(cwd) != "" {
+		return fmt.Errorf("cannot combine profile name %q with --cwd; run `gentle-ai profile show %s` or `gentle-ai profile show --cwd %s`", nameArg, nameArg, cwd)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -196,6 +199,9 @@ func runProfileUse(args []string, stdout io.Writer) error {
 
 	switch scope {
 	case "global":
+		if strings.TrimSpace(cwd) != "" {
+			return fmt.Errorf("--cwd is only valid with --scope repo; run `gentle-ai profile use %s --scope repo --cwd %s` or omit --cwd", name, cwd)
+		}
 		if err := antigravityprofile.SetActiveGlobal(home, name); err != nil {
 			return fmt.Errorf("`gentle-ai profile use`: %w", err)
 		}
@@ -210,7 +216,7 @@ func runProfileUse(args []string, stdout io.Writer) error {
 				return fmt.Errorf("resolve working directory for `gentle-ai profile use --scope repo`: %w", err)
 			}
 		}
-		if err := antigravityprofile.WriteRepoOverride(targetCwd, antigravityprofile.RepoOverride{Profile: name}); err != nil {
+		if err := antigravityprofile.SetActiveRepo(targetCwd, name); err != nil {
 			return fmt.Errorf("`gentle-ai profile use --scope repo`: %w", err)
 		}
 	default:

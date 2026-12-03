@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gentleman-programming/gentle-ai/v5/internal/antigravityprofile"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -695,7 +696,12 @@ func (s *mcpServer) callGentleReviewCaptureGroup(raw json.RawMessage) mcpToolCal
 
 func (s *mcpServer) costForecastResult(runs int, lenses []string, cwd string) mcpToolCallResult {
 	modelName := "default (Antigravity settings.json)"
-	if s.reviewModel != nil {
+	if strings.TrimSpace(cwd) != "" {
+		if slug := strings.TrimSpace(savedAntigravityReviewModelFor("default", cwd)); slug != "" {
+			modelName = slug
+		}
+	}
+	if modelName == "default (Antigravity settings.json)" && s.reviewModel != nil {
 		if slug := strings.TrimSpace(s.reviewModel()); slug != "" {
 			modelName = slug
 		}
@@ -739,51 +745,85 @@ type gentleProfileInput struct {
 func (s *mcpServer) callGentleProfile(raw json.RawMessage) mcpToolCallResult {
 	var in gentleProfileInput
 	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &in); err != nil {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
 			return mcpErrorResult(fmt.Sprintf("invalid gentle_profile arguments: %v", err))
 		}
 	}
 	op := strings.TrimSpace(in.Operation)
+	name := strings.TrimSpace(in.Name)
+	scope := strings.TrimSpace(in.Scope)
+	cwd := strings.TrimSpace(in.Cwd)
+	from := strings.TrimSpace(in.From)
+	description := strings.TrimSpace(in.Description)
+	persona := strings.TrimSpace(in.Persona)
+	hasCreateFields := from != "" || description != "" || persona != "" || len(in.ReviewModels) > 0 || len(in.ModelTiers) > 0
+
 	var cmdArgs []string
 	switch op {
 	case "list":
+		if name != "" || scope != "" || hasCreateFields {
+			return mcpErrorResult("gentle_profile list accepts only optional cwd; remove unsupported fields")
+		}
 		cmdArgs = []string{"list", "--json"}
-		if strings.TrimSpace(in.Cwd) != "" {
-			cmdArgs = append(cmdArgs, "--cwd", strings.TrimSpace(in.Cwd))
+		if cwd != "" {
+			cmdArgs = append(cmdArgs, "--cwd", cwd)
 		}
 	case "show":
+		if scope != "" || hasCreateFields {
+			return mcpErrorResult("gentle_profile show accepts only optional name or cwd; remove unsupported fields")
+		}
+		if name != "" && !antigravityprofile.ValidProfileName(name) {
+			return mcpErrorResult(fmt.Sprintf("gentle_profile show: invalid profile name %q", name))
+		}
+		if name != "" && cwd != "" {
+			return mcpErrorResult("gentle_profile show cannot combine name and cwd")
+		}
 		cmdArgs = []string{"show"}
-		if strings.TrimSpace(in.Name) != "" {
-			cmdArgs = append(cmdArgs, strings.TrimSpace(in.Name))
+		if name != "" {
+			cmdArgs = append(cmdArgs, name)
 		}
 		cmdArgs = append(cmdArgs, "--json")
-		if strings.TrimSpace(in.Cwd) != "" {
-			cmdArgs = append(cmdArgs, "--cwd", strings.TrimSpace(in.Cwd))
+		if cwd != "" {
+			cmdArgs = append(cmdArgs, "--cwd", cwd)
 		}
 	case "use":
-		if strings.TrimSpace(in.Name) == "" {
+		if hasCreateFields {
+			return mcpErrorResult("gentle_profile use accepts only name, optional scope, and optional cwd")
+		}
+		if name == "" {
 			return mcpErrorResult("gentle_profile use requires name")
 		}
-		cmdArgs = []string{"use", strings.TrimSpace(in.Name), "--json"}
-		if strings.TrimSpace(in.Scope) != "" {
-			cmdArgs = append(cmdArgs, "--scope", strings.TrimSpace(in.Scope))
+		if !antigravityprofile.ValidProfileName(name) {
+			return mcpErrorResult(fmt.Sprintf("gentle_profile use: invalid profile name %q", name))
 		}
-		if strings.TrimSpace(in.Cwd) != "" {
-			cmdArgs = append(cmdArgs, "--cwd", strings.TrimSpace(in.Cwd))
+		cmdArgs = []string{"use", name, "--json"}
+		if scope != "" {
+			cmdArgs = append(cmdArgs, "--scope", scope)
+		}
+		if cwd != "" {
+			cmdArgs = append(cmdArgs, "--cwd", cwd)
 		}
 	case "create":
-		if strings.TrimSpace(in.Name) == "" {
+		if scope != "" || cwd != "" {
+			return mcpErrorResult("gentle_profile create does not accept scope or cwd")
+		}
+		if name == "" {
 			return mcpErrorResult("gentle_profile create requires name")
 		}
-		cmdArgs = []string{"create", strings.TrimSpace(in.Name), "--json"}
-		if strings.TrimSpace(in.From) != "" {
-			cmdArgs = append(cmdArgs, "--from", strings.TrimSpace(in.From))
+		if !antigravityprofile.ValidProfileName(name) {
+			return mcpErrorResult(fmt.Sprintf("gentle_profile create: invalid profile name %q", name))
 		}
-		if strings.TrimSpace(in.Description) != "" {
-			cmdArgs = append(cmdArgs, "--description", strings.TrimSpace(in.Description))
+		cmdArgs = []string{"create", name, "--json"}
+		if from != "" {
+			cmdArgs = append(cmdArgs, "--from", from)
 		}
-		if strings.TrimSpace(in.Persona) != "" {
-			cmdArgs = append(cmdArgs, "--persona", strings.TrimSpace(in.Persona))
+		if description != "" {
+			cmdArgs = append(cmdArgs, "--description", description)
+		}
+		if persona != "" {
+			cmdArgs = append(cmdArgs, "--persona", persona)
 		}
 		for role, slug := range in.ReviewModels {
 			cmdArgs = append(cmdArgs, "--review-model", fmt.Sprintf("%s=%s", role, slug))

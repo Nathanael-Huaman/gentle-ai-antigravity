@@ -329,7 +329,7 @@ func RunReviewCaptureResult(args []string, stdout io.Writer) error {
 			}
 			return nil
 		}
-		adapter, adapterErr := reviewProviderAdapter(reviewProviderRoleLens, providerRuntime, *lens)
+		adapter, adapterErr := reviewProviderAdapterForRepo(root, reviewProviderRoleLens, providerRuntime, *lens)
 		if adapterErr != nil {
 			return reviewPreflightError(adapterErr)
 		}
