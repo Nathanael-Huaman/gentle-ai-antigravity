@@ -3,6 +3,9 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -225,5 +228,47 @@ func TestMatchPreDeliveryCommandEdgeCases(t *testing.T) {
 				t.Fatalf("expected %q NOT to match pre-delivery guard (got cwd=%q)", tc.cmd, gotCwd)
 			}
 		})
+	}
+}
+
+func TestDefaultCheckAntigravityPreDeliveryGuardUntrackedAndClean(t *testing.T) {
+	home := t.TempDir()
+	repo := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=Tester",
+			"GIT_AUTHOR_EMAIL=tester@example.com",
+			"GIT_COMMITTER_NAME=Tester",
+			"GIT_COMMITTER_EMAIL=tester@example.com",
+		)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
+		}
+	}
+
+	runGit("init", "-b", "main")
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("# demo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", "README.md")
+	runGit("commit", "-m", "chore: init")
+
+	// Clean repo with RDD enabled (default) -> allow (empty denial reason).
+	if reason := defaultCheckAntigravityPreDeliveryGuard(repo); reason != "" {
+		t.Fatalf("clean repo denied unexpectedly: %q", reason)
+	}
+
+	// Untracked executable Go file -> assess returns unassessable with review_due=true -> must deny!
+	if err := os.WriteFile(filepath.Join(repo, "auth.go"), []byte("package demo\nfunc Check() bool { return true }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reason := defaultCheckAntigravityPreDeliveryGuard(repo)
+	if reason == "" || !strings.Contains(reason, "Pre-delivery RDD guard") {
+		t.Fatalf("untracked Go file should be denied by pre-delivery guard, got %q", reason)
 	}
 }

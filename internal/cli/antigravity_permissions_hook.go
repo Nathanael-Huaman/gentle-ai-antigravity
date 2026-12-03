@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/reviewtransaction"
 )
 
 type antigravityPreToolUsePayload struct {
@@ -552,27 +553,13 @@ func defaultCheckAntigravityPreDeliveryGuard(cwd string) string {
 		return ""
 	}
 
-	var statusOut bytes.Buffer
-	statusArgs := []string{
-		"status",
-		"--cwd=" + cwd,
-		"--contract=" + mcpDefaultReviewContract,
-		"--next-transition=true",
-		fmt.Sprintf("--agent=%s", model.AgentAntigravity),
-	}
-	if err := RunReview(statusArgs, &statusOut); err == nil {
-		var statusDoc struct {
-			Authority struct {
-				LineageID string `json:"lineage_id"`
-				State     string `json:"state"`
-			} `json:"authority"`
+	if report, surveyErr := reviewtransaction.SurveyReviewStore(ctx, cwd, reviewtransaction.StoreResetRequest{}); surveyErr == nil && len(report.InFlight) > 0 {
+		first := report.InFlight[0]
+		stateLabel := string(first.State)
+		if stateLabel == "" {
+			stateLabel = "in_flight"
 		}
-		if json.Unmarshal(bytes.TrimSpace(statusOut.Bytes()), &statusDoc) == nil {
-			switch statusDoc.Authority.State {
-			case "reviewing", "correction_required", "approved":
-				return fmt.Sprintf("Pre-delivery RDD guard: lineage %q is still in state %q. Complete or acknowledge the review via `gentle_review` (or disable RDD for this clone with `gentle-ai review mode disable --scope clone`) before pushing or opening a PR.", statusDoc.Authority.LineageID, statusDoc.Authority.State)
-			}
-		}
+		return fmt.Sprintf("Pre-delivery RDD guard: lineage %q is still in state %q. Complete or acknowledge the review via `gentle_review` (or disable RDD for this clone with `gentle-ai review mode disable --scope clone`) before pushing or opening a PR.", first.LineageID, stateLabel)
 	}
 
 	var assessOut bytes.Buffer
@@ -582,14 +569,26 @@ func defaultCheckAntigravityPreDeliveryGuard(cwd string) string {
 		fmt.Sprintf("--agent=%s", model.AgentAntigravity),
 		"--json",
 	}
-	if err := RunReview(assessArgs, &assessOut); err == nil {
+	assessErr := RunReview(assessArgs, &assessOut)
+	if raw := bytes.TrimSpace(assessOut.Bytes()); len(raw) > 0 {
 		var assessDoc struct {
 			Risk            string `json:"risk"`
 			ReviewDue       bool   `json:"review_due"`
 			ReviewDueReason string `json:"review_due_reason"`
+			Reasons         []struct {
+				Code   string `json:"code"`
+				Detail string `json:"detail"`
+			} `json:"reasons"`
 		}
-		if json.Unmarshal(bytes.TrimSpace(assessOut.Bytes()), &assessDoc) == nil && assessDoc.ReviewDue {
-			return fmt.Sprintf("Pre-delivery RDD guard: pending changes require review (risk=%s, reason=%s). Run `gentle_review` before pushing or opening a PR, or disable RDD for this clone with `gentle-ai review mode disable --scope clone`.", assessDoc.Risk, assessDoc.ReviewDueReason)
+		if json.Unmarshal(raw, &assessDoc) == nil && assessDoc.ReviewDue {
+			if assessErr == nil {
+				return fmt.Sprintf("Pre-delivery RDD guard: pending changes require review (risk=%s, reason=%s). Run `gentle_review` before pushing or opening a PR, or disable RDD for this clone with `gentle-ai review mode disable --scope clone`.", assessDoc.Risk, assessDoc.ReviewDueReason)
+			}
+			for _, r := range assessDoc.Reasons {
+				if r.Code == "unassessable" && strings.Contains(r.Detail, "untracked files") {
+					return "Pre-delivery RDD guard: untracked files require an explicit RDD scope/assessment before pushing or opening a PR. Run `gentle_review` (or disable RDD for this clone with `gentle-ai review mode disable --scope clone`)."
+				}
+			}
 		}
 	}
 	return ""
