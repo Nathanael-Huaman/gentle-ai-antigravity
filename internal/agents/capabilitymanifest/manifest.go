@@ -168,6 +168,7 @@ var reviewTransportExposureByAgent = func() map[model.AgentID]ContractExposure {
 	exposure[model.AgentOpenCode] = ContractExposureAdvertised
 	exposure[model.AgentCodex] = ContractExposureAdvertised
 	exposure[model.AgentPi] = ContractExposureAdvertised
+	exposure[model.AgentAntigravity] = ContractExposureAdvertised
 	return exposure
 }()
 
@@ -196,6 +197,7 @@ var immutableReviewExecutorExposureByAgent = func() map[model.AgentID]ContractEx
 	exposure[model.AgentOpenCode] = ContractExposureAdvertised
 	exposure[model.AgentCodex] = ContractExposureAdvertised
 	exposure[model.AgentPi] = ContractExposureAdvertised
+	exposure[model.AgentAntigravity] = ContractExposureAdvertised
 	return exposure
 }()
 

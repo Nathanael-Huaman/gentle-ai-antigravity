@@ -10,6 +10,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/antigravityrules"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -23,7 +24,7 @@ func TestInstalledAntigravityCloseFitsAlwaysOnCore(t *testing.T) {
 	if _, err := engram.Inject(home, adapter); err != nil {
 		t.Fatal(err)
 	}
-	options := agentguidance.RoutingOptions{}
+	options := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}
 	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentAntigravity, options); err != nil {
 		t.Fatal(err)
 	}

@@ -24,6 +24,24 @@ func (t AntigravityModelTier) Valid() bool {
 	}
 }
 
+// ValidAntigravityReviewModel reports whether id is a safe CLI model slug for
+// `agy -p --model <id>`. Frontmatter tier aliases (inherit, flash, flash_lite,
+// pro) are not CLI slugs and return false so agy preserves the user's default.
+func ValidAntigravityReviewModel(id string) bool {
+	if id == "" || id[0] == '-' {
+		return false
+	}
+	if AntigravityModelTier(id).Valid() {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.') {
+			return false
+		}
+	}
+	return true
+}
+
 // AntigravityModelID maps a tier to the agy frontmatter value. Unknown or
 // missing tiers inherit the session model, matching agy's own default.
 func AntigravityModelID(tier AntigravityModelTier) string {

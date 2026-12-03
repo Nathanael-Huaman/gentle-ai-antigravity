@@ -43,7 +43,8 @@ type reviewImmutableTransport string
 
 const (
 	reviewImmutableTransportUnsupported         reviewImmutableTransport = "unsupported"
-	reviewImmutableTransportClaudePromptCarried reviewImmutableTransport = "claude_prompt_carried"
+	reviewImmutableTransportClaudePromptCarried      reviewImmutableTransport = "claude_prompt_carried"
+	reviewImmutableTransportAntigravityPromptCarried reviewImmutableTransport = "antigravity_prompt_carried"
 	// reviewImmutableTransportOpenCodeProviderInjected is a one-Task,
 	// one-process relay. Go owns the provider contract, prompt materialization,
 	// admission, capture, and completion binding; the OpenCode plugin only
@@ -170,6 +171,8 @@ func reviewImmutableRuntimeCapabilityChecking(agent model.AgentID, openCodeRunti
 	switch agent {
 	case model.AgentClaudeCode:
 		policy.Eligible = true
+	case model.AgentAntigravity:
+		policy.Eligible = true
 	case model.AgentCodex:
 		policy.Eligible = true
 	case model.AgentOpenCode:
@@ -197,6 +200,8 @@ func reviewImmutableRuntimeCapabilityChecking(agent model.AgentID, openCodeRunti
 	switch agent {
 	case model.AgentClaudeCode:
 		policy.Transport = reviewImmutableTransportClaudePromptCarried
+	case model.AgentAntigravity:
+		policy.Transport = reviewImmutableTransportAntigravityPromptCarried
 	case model.AgentOpenCode:
 		policy.Transport = reviewImmutableTransportOpenCodeProviderInjected
 	case model.AgentCodex:
@@ -209,6 +214,7 @@ func reviewImmutableRuntimeCapabilityChecking(agent model.AgentID, openCodeRunti
 
 func (capability reviewImmutableRuntimePolicy) supportsImmutableReceiptReview() bool {
 	return capability.Transport == reviewImmutableTransportClaudePromptCarried ||
+		capability.Transport == reviewImmutableTransportAntigravityPromptCarried ||
 		capability.Transport == reviewImmutableTransportOpenCodeProviderInjected ||
 		capability.Transport == reviewImmutableTransportCodexAdvisoryScratchProcess ||
 		capability.Transport == reviewImmutableTransportPiHostRelay

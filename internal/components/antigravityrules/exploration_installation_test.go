@@ -14,6 +14,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -50,7 +51,7 @@ func TestExplorationContractSurvivesPublicInstallation(t *testing.T) {
 				_, err := engram.Inject(home, a)
 				must(err)
 			}
-			_, err := agentguidance.InjectRoutingWithOptions(home, model.AgentAntigravity, agentguidance.RoutingOptions{})
+			_, err := agentguidance.InjectRoutingWithOptions(home, model.AgentAntigravity, agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor})
 			must(err)
 			path := a.SystemPromptFile(home)
 			if tt.graph {
@@ -75,7 +76,7 @@ func TestExplorationContractSurvivesPublicInstallation(t *testing.T) {
 					}
 				}
 			}
-			if inline > 54000 || antigravityrules.AlwaysOnBudgetBytes != 54000 || antigravityrules.MaxRuleFileBytes != 24000 {
+			if inline > antigravityrules.AlwaysOnBudgetBytes || antigravityrules.AlwaysOnBudgetBytes != 56000 || antigravityrules.MaxRuleFileBytes != 24000 {
 				t.Fatal("budget changed or exceeded")
 			}
 			for _, want := range []string{
@@ -107,7 +108,7 @@ func TestExplorationContractSurvivesPublicInstallation(t *testing.T) {
 				t.Fatal("publication is not idempotent")
 			}
 			before := sha256.Sum256(read(path))
-			_, err = agentguidance.InjectRoutingWithOptions(home, model.AgentAntigravity, agentguidance.RoutingOptions{})
+			_, err = agentguidance.InjectRoutingWithOptions(home, model.AgentAntigravity, agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor})
 			must(err)
 			if sha256.Sum256(read(path)) != before {
 				t.Fatal("routing reinjection changed stored guidance")

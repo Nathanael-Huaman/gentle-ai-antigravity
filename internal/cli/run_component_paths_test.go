@@ -1236,7 +1236,7 @@ func TestInstallDeliversRoutingGuidanceWithoutSDDComponent(t *testing.T) {
 }
 
 func TestInstallRetainedAgentsWithoutSDD(t *testing.T) {
-	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentCursor, model.AgentKimi, model.AgentKiroIDE} {
+	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentAntigravity, model.AgentCursor, model.AgentKimi, model.AgentKiroIDE} {
 		t.Run(string(agent), func(t *testing.T) {
 			home := t.TempDir()
 			selection := model.Selection{Agents: []model.AgentID{agent}}

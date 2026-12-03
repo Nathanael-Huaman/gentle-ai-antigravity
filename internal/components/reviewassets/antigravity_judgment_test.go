@@ -21,7 +21,7 @@ func TestAntigravityJudgmentDayInstallAndRefresh(t *testing.T) {
 	}
 	home := t.TempDir()
 	dir := filepath.Join(home, ".gemini", "config", "agents")
-	names := []string{"jd-judge-a.md", "jd-judge-b.md", "jd-fix-agent.md"}
+	names := []string{"jd-judge-a.md", "jd-judge-b.md", "jd-fix-agent.md", "review-risk.md", "review-readability.md", "review-reliability.md", "review-resilience.md", "review-refuter.md"}
 	for _, flow := range []string{"fresh", "refresh", "idempotent"} {
 		t.Run(flow, func(t *testing.T) {
 			opts := reviewassets.InstallOptions{}
@@ -65,12 +65,18 @@ func TestAntigravityJudgmentDayInstallAndRefresh(t *testing.T) {
 							t.Errorf("%s missing judge contract %q", name, want)
 						}
 					}
-				} else {
+				} else if name == "jd-fix-agent.md" {
 					for _, want := range []string{"Fix ONLY the confirmed issues", "Only the parent may launch"} {
 						if !strings.Contains(text, want) {
 							t.Errorf("%s missing fix contract %q", name, want)
 						}
 					}
+				} else if name == "review-refuter.md" {
+					if !strings.Contains(text, "review refuter") {
+						t.Errorf("%s missing refuter contract", name)
+					}
+				} else if !strings.Contains(text, "GENTLE_AI_REVIEW_BINDING") {
+					t.Errorf("%s missing lens envelope binding marker", name)
 				}
 				if flow != "fresh" && !strings.Contains(text, opts.CodeGraphGuidanceMarkdown) {
 					t.Errorf("%s was not refreshed", name)
@@ -81,12 +87,7 @@ func TestAntigravityJudgmentDayInstallAndRefresh(t *testing.T) {
 				t.Fatal(err)
 			}
 			if len(entries) != len(names)+1 {
-				t.Fatalf("got %d entries, want three JD agents plus ownership ledger", len(entries))
-			}
-			for _, entry := range entries {
-				if strings.HasPrefix(entry.Name(), "review-") {
-					t.Errorf("installed RDD agent %s on Antigravity", entry.Name())
-				}
+				t.Fatalf("got %d entries, want eight native agents plus ownership ledger", len(entries))
 			}
 		})
 	}

@@ -86,6 +86,8 @@ These are parent-orchestrator routing boundaries. Each trigger holds only when i
 - Functional proof and adversarial review both project as **Checking**. One immutable candidate permits at most one scoped correction; there is no loop-until-clean behavior.
 - Commit, push, PR, direct-main, emergency, and release gates are informational and unmanaged; ordinary repository policy decides delivery and they never reopen review for unchanged content.
 
+{{GENTLE_AI_ODD_SECTION:Orchestrator Routing and Delivery}}
+
 #### Review Execution Contract
 
 The canonical native bounded-review contract is injected from the shared provider source at render time.
@@ -96,8 +98,6 @@ The canonical native bounded-review contract is injected from the shared provide
 - Do not interleave broad exploration with edits; parallel writers follow the **Parallel writers** rule under `## Implementation Routing`.
 - Let the native review and delivery providers select checking and delivery actions; repeated gates reuse exact authority and never reopen review for unchanged content.
 - Avoid extra ceremony for truly local one-file fixes, quick state checks, and already-understood mechanical edits.
-
-{{GENTLE_AI_ODD_SECTION:Orchestrator Routing and Delivery}}
 
 ### Dynamic Subagent Launch Deduplication (MANDATORY)
 

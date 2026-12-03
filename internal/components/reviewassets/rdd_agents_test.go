@@ -55,9 +55,11 @@ func TestNativeAgentManifestShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 	if !containsName(NativeAgentManifest[model.AgentKimi], "gentleman.yaml") {
 		t.Error("Kimi lost its main agent")
 	}
-	for _, want := range []string{"review-risk.md", "review-refuter.md"} {
-		if !containsName(NativeAgentManifest[model.AgentClaudeCode], want) {
-			t.Errorf("Claude Code lost RDD agent %s", want)
+	for _, agent := range []model.AgentID{model.AgentClaudeCode, model.AgentAntigravity} {
+		for _, want := range []string{"review-risk.md", "review-refuter.md"} {
+			if !containsName(NativeAgentManifest[agent], want) {
+				t.Errorf("%s lost RDD agent %s", agent, want)
+			}
 		}
 	}
 }
@@ -65,7 +67,7 @@ func TestNativeAgentManifestShipsReviewAgentsOnlyToRDDRuntimes(t *testing.T) {
 func TestFreshInstallOnNonRDDRuntimesInstallsNoReviewAgents(t *testing.T) {
 	t.Parallel()
 
-	for _, agent := range []model.AgentID{model.AgentCursor, model.AgentKiroIDE, model.AgentKimi, model.AgentAntigravity} {
+	for _, agent := range []model.AgentID{model.AgentCursor, model.AgentKiroIDE, model.AgentKimi} {
 		t.Run(string(agent), func(t *testing.T) {
 			t.Parallel()
 

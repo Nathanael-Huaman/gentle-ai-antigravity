@@ -16,7 +16,7 @@ import (
 // publish the Judgment Day agents where agy 1.4 discovers custom agents, and
 // that both flows snapshot those files before writing them.
 func TestAntigravityInstallAndSyncWriteJudgmentDayAgents(t *testing.T) {
-	names := []string{"jd-fix-agent.md", "jd-judge-a.md", "jd-judge-b.md"}
+	names := []string{"jd-fix-agent.md", "jd-judge-a.md", "jd-judge-b.md", "review-readability.md", "review-refuter.md", "review-reliability.md", "review-resilience.md", "review-risk.md"}
 	for _, flow := range []string{"install", "sync"} {
 		t.Run(flow, func(t *testing.T) {
 			home := t.TempDir()
@@ -69,8 +69,8 @@ func TestAntigravityInstallAndSyncWriteJudgmentDayAgents(t *testing.T) {
 					t.Errorf("sync did not report %s as changed", path)
 				}
 			}
-			if review := rddAgentFileNames(t, dir); len(review) > 0 {
-				t.Errorf("%s installed RDD agents on Antigravity: %v", flow, review)
+			if review := rddAgentFileNames(t, dir); len(review) != 5 {
+				t.Errorf("%s installed %d RDD agents on Antigravity: %v, want 5", flow, len(review), review)
 			}
 			if _, err := os.Stat(filepath.Join(home, ".gemini", "antigravity-cli", "agents")); !os.IsNotExist(err) {
 				t.Errorf("%s wrote agents under the CLI-private directory: %v", flow, err)

@@ -107,7 +107,9 @@ func TestReviewProviderArtifactV21ContractsArePinned(t *testing.T) {
 		// relay drives consent with its own declared runtime identity, which
 		// the emitter legitimately publishes once the relay handshake is
 		// declared. Deliberate, not drift.
-		"schemas/consent-v3.schema.json": "f56b1809c1bff21713795ef37a095c6ecfdbbb3cf928bcf604b8d5f33be3dea5",
+		// Antigravity native RDD fork: consent-v3 schema agent enum now also
+		// admits "antigravity" alongside claude-code, opencode, codex, and pi.
+		"schemas/consent-v3.schema.json": "271674a87c8d432576a1837a9b55de301ea4557e67c944b8e864f6442f59f759",
 		"schemas/status.schema.json":     "3b257b417270744061dc943a97537e253e36e34de4591b0400e3c38ea3efde80",
 	}
 	for name, expected := range want {

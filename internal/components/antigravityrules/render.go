@@ -22,11 +22,11 @@ import (
 const MaxRuleFileBytes = 24000
 
 // AlwaysOnBudgetBytes caps the always_on rule bytes Render publishes. agy
-// shares a 20,000-token budget across every always-on rule and demotes the
-// overflow to bare path pointers in its own order, which dropped the
-// orchestrator. On agy 1.4.12, 55,053 bytes of these rules stayed inline next
-// to a 242-byte GEMINI.md; this cap keeps headroom for a few user rules.
-const AlwaysOnBudgetBytes = 54000
+// shares a 20,000-token (~80 KB) budget across every always-on rule and demotes
+// the overflow to bare path pointers in its own order, which dropped the
+// orchestrator. With native RDD enabled on Antigravity, the core sections fit
+// in ~55 KB with headroom inside agy's 20,000-token budget.
+const AlwaysOnBudgetBytes = 56000
 
 // managedHeader makes a global rule load in every agy session.
 const (

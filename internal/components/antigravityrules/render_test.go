@@ -13,6 +13,7 @@ import (
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/engram"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/filemerge"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/components/persona"
+	"github.com/gentleman-programming/gentle-ai/v5/internal/components/reviewassets"
 	"github.com/gentleman-programming/gentle-ai/v5/internal/model"
 )
 
@@ -51,10 +52,11 @@ func renderRealGuidance(t *testing.T, home string) string {
 	if _, err := engram.Inject(home, adapter); err != nil {
 		t.Fatalf("engram.Inject() error = %v", err)
 	}
-	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentAntigravity, agentguidance.RoutingOptions{}); err != nil {
+	routingOpts := agentguidance.RoutingOptions{ReviewContract: reviewassets.ReviewExecutionContractFor}
+	if _, err := agentguidance.InjectRoutingWithOptions(home, model.AgentAntigravity, routingOpts); err != nil {
 		t.Fatalf("InjectRoutingWithOptions() error = %v", err)
 	}
-	if _, err := agentguidance.InjectStrictTDDWithOptions(home, model.AgentAntigravity, false, agentguidance.RoutingOptions{}); err != nil {
+	if _, err := agentguidance.InjectStrictTDDWithOptions(home, model.AgentAntigravity, false, routingOpts); err != nil {
 		t.Fatalf("InjectStrictTDDWithOptions() error = %v", err)
 	}
 	staging := adapter.SystemPromptFile(home)

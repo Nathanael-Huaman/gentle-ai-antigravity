@@ -14,7 +14,7 @@ func RenderReviewerAsset(path, content string) (string, bool) {
 	if !reviewer {
 		return content, false
 	}
-	if strings.HasPrefix(path, "claude/agents/") {
+	if strings.HasPrefix(path, "claude/agents/") || strings.HasPrefix(path, "antigravity/agents/") {
 		prompt, _ = ClaudeReviewerPrompt(name)
 	}
 	end := strings.Index(content, "\n---\n")
