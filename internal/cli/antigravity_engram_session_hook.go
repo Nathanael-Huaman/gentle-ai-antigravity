@@ -9,9 +9,12 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var antigravityEngramProjectPattern = regexp.MustCompile(`^[A-Za-z0-9._/@:-]{1,128}$`)
 
 type antigravityEngramSessionPayload struct {
 	SessionID      string `json:"session_id"`
@@ -67,7 +70,11 @@ func runAntigravityEngramSessionHook(stdin io.Reader, stdout io.Writer, homeDir 
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	project, err := antigravityEngramSessionStarter(ctx, sessionID, repoRoot)
-	if err != nil || strings.TrimSpace(project) == "" {
+	if err != nil {
+		return writeEngramEmptyHookJSON(stdout)
+	}
+	project = strings.TrimSpace(project)
+	if !antigravityEngramProjectPattern.MatchString(project) {
 		return writeEngramEmptyHookJSON(stdout)
 	}
 
@@ -78,7 +85,7 @@ func runAntigravityEngramSessionHook(stdin io.Reader, stdout io.Writer, homeDir 
 		EphemeralMessage: fmt.Sprintf(
 			"Engram session registered by runtime hook: session_id=%s project=%s. Reuse this exact session_id and project for mem_save and mem_session_summary.",
 			sessionID,
-			strings.TrimSpace(project),
+			project,
 		),
 	})
 	encoded, err := json.Marshal(resp)
@@ -165,7 +172,11 @@ func defaultStartAntigravityEngramSession(ctx context.Context, sessionID, repoRo
 		return "", fmt.Errorf("run engram mem_session_start: %w", err)
 	}
 
-	scanner := bufio.NewScanner(&stdoutBuf)
+	return parseAntigravityEngramSessionStartOutput(&stdoutBuf)
+}
+
+func parseAntigravityEngramSessionStartOutput(r io.Reader) (string, error) {
+	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 32<<10), 1<<20)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
