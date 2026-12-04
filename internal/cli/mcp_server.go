@@ -392,7 +392,7 @@ func (s *mcpServer) tools() []mcpToolDef {
 		},
 		{
 			Name:        "gentle_design",
-			Description: "Manage local gentle-design prototypes and comments (init, list, comments, comment).",
+			Description: "Manage local gentle-design prototypes and comments (init, list, comments, comment). After init/editing design/<slug>/index.html, launch the interactive localhost Studio canvas with `gentle-ai design serve` (Desktop/Tablet/Mobile viewports, inspect-to-comment, live reload at http://127.0.0.1:4173) instead of opening the raw HTML file directly, and read user comments via operation=comments.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -970,7 +970,24 @@ func (s *mcpServer) callGentleDesign(raw json.RawMessage) mcpToolCallResult {
 
 	var out bytes.Buffer
 	err := RunDesign(cmdArgs, &out)
+	if err == nil && op == "init" {
+		return mcpCommandOutput(enrichGentleDesignInitOutput(out.String()), nil)
+	}
 	return mcpCommandOutput(out.String(), err)
+}
+
+func enrichGentleDesignInitOutput(raw string) string {
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil || payload == nil {
+		return raw
+	}
+	payload["serve_command"] = "gentle-ai design serve"
+	payload["studio_url"] = "http://127.0.0.1:4173"
+	encoded, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return raw
+	}
+	return string(encoded) + "\n"
 }
 
 func (s *mcpServer) buildCaptureArgs(op, cwd string, rawArgs []string) []string {

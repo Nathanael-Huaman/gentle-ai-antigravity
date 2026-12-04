@@ -371,6 +371,19 @@ func TestMCPServerGentleDesignTool(t *testing.T) {
 	if initRes.IsError || !strings.Contains(initRes.Content[0].Text, `"dash"`) {
 		t.Fatalf("gentle_design init failed: %+v", initRes)
 	}
+	if !strings.Contains(initRes.Content[0].Text, `"serve_command": "gentle-ai design serve"`) ||
+		!strings.Contains(initRes.Content[0].Text, `"studio_url": "http://127.0.0.1:4173"`) {
+		t.Fatalf("gentle_design init missing Studio serve guidance: %s", initRes.Content[0].Text)
+	}
+	var designDesc string
+	for _, tool := range srv.tools() {
+		if tool.Name == "gentle_design" {
+			designDesc = tool.Description
+		}
+	}
+	if !strings.Contains(designDesc, "gentle-ai design serve") {
+		t.Fatalf("gentle_design tool description = %q, want mention of gentle-ai design serve", designDesc)
+	}
 
 	commentRes := srv.callTool("gentle_design", json.RawMessage(fmt.Sprintf(`{"operation":"comment","slug":"dash","body":"Refine sidebar","author":"qa","selector":"aside","cwd":%q}`, repo)))
 	if commentRes.IsError {
