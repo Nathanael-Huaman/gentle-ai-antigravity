@@ -52,13 +52,16 @@ var antigravityPreDeliveryChecker = defaultCheckAntigravityPreDeliveryGuard
 // RunHook dispatches runtime-native hook helpers (`gentle-ai hook <verb>`).
 func RunHook(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: gentle-ai hook <antigravity-permissions>")
+		return fmt.Errorf("usage: gentle-ai hook <antigravity-permissions|antigravity-engram-session>")
 	}
 	switch args[0] {
 	case "antigravity-permissions":
 		return runAntigravityPermissionsHook(os.Stdin, stdout)
+	case "antigravity-engram-session":
+		homeDir, _ := os.UserHomeDir()
+		return runAntigravityEngramSessionHook(os.Stdin, stdout, homeDir)
 	default:
-		return fmt.Errorf("unknown hook subcommand %q; run `gentle-ai hook antigravity-permissions`", args[0])
+		return fmt.Errorf("unknown hook subcommand %q; run `gentle-ai hook antigravity-permissions` or `gentle-ai hook antigravity-engram-session`", args[0])
 	}
 }
 

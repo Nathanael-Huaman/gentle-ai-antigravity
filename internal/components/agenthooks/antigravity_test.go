@@ -31,13 +31,14 @@ func TestInstallAntigravityHooksIsIdempotentAndRemovable(t *testing.T) {
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"gentle-ai-skill-registry", "gentle-ai-review-hooks", "gentle-ai-permissions"} {
+	for _, key := range []string{"gentle-ai-skill-registry", "gentle-ai-engram-session", "gentle-ai-review-hooks", "gentle-ai-permissions"} {
 		if _, ok := parsed[key]; !ok {
 			t.Errorf("hooks.json missing group %q", key)
 		}
 	}
 	for _, cmd := range []string{
 		"gentle-ai skill-registry refresh",
+		"gentle-ai hook antigravity-engram-session",
 		"gentle-ai review stop-hook --agent antigravity",
 		"gentle-ai hook antigravity-permissions",
 	} {

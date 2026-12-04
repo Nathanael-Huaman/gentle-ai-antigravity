@@ -70,6 +70,15 @@ func antigravityHooksJSON(platform string, agent model.AgentID) ([]byte, error) 
 				},
 			},
 		},
+		"gentle-ai-engram-session": map[string]any{
+			"SessionStart": []map[string]any{
+				{
+					"type":    "command",
+					"command": "gentle-ai hook antigravity-engram-session",
+					"timeout": 15,
+				},
+			},
+		},
 		"gentle-ai-review-hooks": map[string]any{
 			"SessionStart": []map[string]any{
 				{
